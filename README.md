@@ -1501,10 +1501,13 @@ namespace SmartChess.Models.Chess
         public abstract IEnumerable<Position> GetPossibleMoves(Board board);
         public abstract bool IsValidMove(Position newPosition, Board board);
 
-        public virtual void MoveTo(Position newPosition)
+        public virtual void MoveTo(Position newPosition, bool isRealMove = false)
         {
             Position = newPosition;
-            HasMoved = false;
+            if (isRealMove)
+            {
+                HasMoved = true;
+            }
         }
 
         protected virtual bool IsInBounds(Position pos) => pos.X >= 0 && pos.X < 8 && pos.Y >= 0 && pos.Y < 8;
@@ -1861,14 +1864,18 @@ namespace SmartChess.Models.Chess.Pieces
         }
 
         // Переопределяем MoveTo для рокировки
-        public override void MoveTo(Position newPosition)
+        //public override void MoveTo(Position newPosition)
+        //{
+        //    // Если это рокировка, HasMoved уже будет true
+        //    if (!HasMoved)
+        //    {
+        //        HasMoved = true;
+        //    }
+        //    Position = newPosition;
+        //}
+        public override void MoveTo(Position newPosition, bool isRealMove = false)
         {
-            // Если это рокировка, HasMoved уже будет true
-            if (!HasMoved)
-            {
-                HasMoved = true;
-            }
-            Position = newPosition;
+            base.MoveTo(newPosition, isRealMove);
         }
     }
 }
@@ -2031,10 +2038,25 @@ namespace SmartChess.Models.Chess.Pieces
             return (leftAttack == target || rightAttack == target) && IsInBounds(target);
         }
 
-        public override void MoveTo(Position newPosition)
+        //public override void MoveTo(Position newPosition)
+        //{
+        //    var oldPosition = Position;
+        //    base.MoveTo(newPosition);
+
+        //    int startRow = Color == Color.White ? 1 : 6;
+        //    if (Math.Abs(newPosition.Y - oldPosition.Y) == 2)
+        //    {
+        //        CanBeCapturedEnPassant = true;
+        //    }
+        //    else
+        //    {
+        //        CanBeCapturedEnPassant = false;
+        //    }
+        //}
+        public override void MoveTo(Position newPosition, bool isRealMove = false)
         {
             var oldPosition = Position;
-            base.MoveTo(newPosition);
+            base.MoveTo(newPosition, isRealMove);
 
             int startRow = Color == Color.White ? 1 : 6;
             if (Math.Abs(newPosition.Y - oldPosition.Y) == 2)
