@@ -45,5 +45,10 @@
         <Setter Property="FontFamily" Value="Arial"/>
         <Setter Property="FontSize" Value="12"/>
     </Style>
+    <DropShadowEffect x:Key="ShadowEffect" 
+                  ShadowDepth="2" 
+                  BlurRadius="10" 
+                  Color="#33000000"
+                  Opacity="0.3"/>
 
 </ResourceDictionary>

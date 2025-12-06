@@ -1,0 +1,57 @@
+﻿<UserControl x:Class="SmartChess.Views.Components.PromotionPopup"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:converters="clr-namespace:SmartChess.Resources.Converters"
+             Width="300" Height="100">
+
+    <UserControl.Resources>
+        <converters:StringToImageSourceConverter x:Key="StringToImageConverter"/>
+
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Margin" Value="8"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="Transparent" CornerRadius="6">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="RenderTransform">
+                                    <Setter.Value>
+                                        <ScaleTransform ScaleX="1.1" ScaleY="1.1"/>
+                                    </Setter.Value>
+                                </Setter>
+                                <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Border Background="#F8F8F8" CornerRadius="10" BorderBrush="#CCCCCC" BorderThickness="1" Padding="12">
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Button Tag="Queen" Click="PieceButton_Click">
+                <Image Source="{Binding QueenImage}" Width="45" Height="45" 
+                       Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+            </Button>
+            <Button Tag="Rook" Click="PieceButton_Click">
+                <Image Source="{Binding RookImage}" Width="45" Height="45" 
+                       Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+            </Button>
+            <Button Tag="Bishop" Click="PieceButton_Click">
+                <Image Source="{Binding BishopImage}" Width="45" Height="45" 
+                       Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+            </Button>
+            <Button Tag="Knight" Click="PieceButton_Click">
+                <Image Source="{Binding KnightImage}" Width="45" Height="45" 
+                       Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+            </Button>
+        </StackPanel>
+    </Border>
+</UserControl>

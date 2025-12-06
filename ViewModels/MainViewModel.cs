@@ -25,6 +25,9 @@ namespace SmartChess.ViewModels
             NavigateToProfileCommand = new RelayCommand(() => CurrentView = ProfileViewModel);
             NavigateToAuthCommand = new RelayCommand(() => CurrentView = AuthViewModel);
 
+            // Подписываем GameViewModel на навигацию через события
+            GameViewModel.NavigateToHistoryRequested += () => CurrentView = HistoryViewModel;
+            GameViewModel.NavigateToProfileRequested += () => CurrentView = ProfileViewModel;
 
             // Подписываемся на события из AuthViewModel
             AuthViewModel.LoginSuccess += OnAuthLoginSuccess;
@@ -33,7 +36,6 @@ namespace SmartChess.ViewModels
             // Начинаем с экрана авторизации
             CurrentView = AuthViewModel;
         }
-
         public RelayCommand NavigateToGameCommand { get; }
         public RelayCommand NavigateToHistoryCommand { get; }
         public RelayCommand NavigateToProfileCommand { get; }

@@ -41,6 +41,7 @@ namespace SmartChess
                     services.AddScoped<PathFinder>();
                     services.AddScoped<GameAnalyzer>();
                     services.AddScoped<MoveCalculator>();
+                    
 
                     // ViewModels
                     services.AddTransient<MainViewModel>();
@@ -48,7 +49,7 @@ namespace SmartChess
                     services.AddTransient<HistoryViewModel>();
                     services.AddTransient<ProfileViewModel>();
                     services.AddTransient<AuthViewModel>();
-
+                    services.AddTransient<MainWindow>();
 
                     // Views
                     services.AddTransient<MainWindow>();
