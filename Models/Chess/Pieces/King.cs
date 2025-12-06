@@ -210,14 +210,18 @@ namespace SmartChess.Models.Chess.Pieces
         }
 
         // Переопределяем MoveTo для рокировки
-        public override void MoveTo(Position newPosition)
+        //public override void MoveTo(Position newPosition)
+        //{
+        //    // Если это рокировка, HasMoved уже будет true
+        //    if (!HasMoved)
+        //    {
+        //        HasMoved = true;
+        //    }
+        //    Position = newPosition;
+        //}
+        public override void MoveTo(Position newPosition, bool isRealMove = false)
         {
-            // Если это рокировка, HasMoved уже будет true
-            if (!HasMoved)
-            {
-                HasMoved = true;
-            }
-            Position = newPosition;
+            base.MoveTo(newPosition, isRealMove);
         }
     }
 }

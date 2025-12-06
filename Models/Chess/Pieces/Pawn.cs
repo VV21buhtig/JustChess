@@ -96,10 +96,25 @@ namespace SmartChess.Models.Chess.Pieces
             return (leftAttack == target || rightAttack == target) && IsInBounds(target);
         }
 
-        public override void MoveTo(Position newPosition)
+        //public override void MoveTo(Position newPosition)
+        //{
+        //    var oldPosition = Position;
+        //    base.MoveTo(newPosition);
+
+        //    int startRow = Color == Color.White ? 1 : 6;
+        //    if (Math.Abs(newPosition.Y - oldPosition.Y) == 2)
+        //    {
+        //        CanBeCapturedEnPassant = true;
+        //    }
+        //    else
+        //    {
+        //        CanBeCapturedEnPassant = false;
+        //    }
+        //}
+        public override void MoveTo(Position newPosition, bool isRealMove = false)
         {
             var oldPosition = Position;
-            base.MoveTo(newPosition);
+            base.MoveTo(newPosition, isRealMove);
 
             int startRow = Color == Color.White ? 1 : 6;
             if (Math.Abs(newPosition.Y - oldPosition.Y) == 2)

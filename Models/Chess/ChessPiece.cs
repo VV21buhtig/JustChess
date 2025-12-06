@@ -29,10 +29,13 @@ namespace SmartChess.Models.Chess
         public abstract IEnumerable<Position> GetPossibleMoves(Board board);
         public abstract bool IsValidMove(Position newPosition, Board board);
 
-        public virtual void MoveTo(Position newPosition)
+        public virtual void MoveTo(Position newPosition, bool isRealMove = false)
         {
             Position = newPosition;
-            HasMoved = false;
+            if (isRealMove)
+            {
+                HasMoved = true;
+            }
         }
 
         protected virtual bool IsInBounds(Position pos) => pos.X >= 0 && pos.X < 8 && pos.Y >= 0 && pos.Y < 8;
