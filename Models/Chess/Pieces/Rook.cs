@@ -9,7 +9,6 @@ namespace SmartChess.Models.Chess.Pieces
 
         public Rook(Color color, Position position) : base(color, position)
         {
-            //ImagePath = color == Color.White ? "/Resources/Images/Rook_W.png" : "/Resources/Images/Rook_B.png";
         }
 
         public override IEnumerable<Position> GetPossibleMoves(Board board)
@@ -52,7 +51,9 @@ namespace SmartChess.Models.Chess.Pieces
 
         public override bool IsAttackingSquare(Position target, Board board)
         {
-            return GetPossibleMoves(board).Contains(target);
+            // Ладья атакует по вертикали или горизонтали
+            return (target.X == Position.X || target.Y == Position.Y) &&
+                   IsValidMove(target, board);
         }
     }
 }

@@ -10,8 +10,6 @@ namespace SmartChess.Models.Chess
         public abstract PieceType Type { get; }
         public bool HasMoved { get; protected set; }
 
-        //public string ImagePath { get; protected set; } = string.Empty;
-        //public string ImagePath => $"/Resources/Images/{Type}_{Color}.png";
         public string ImagePath
         {
             get
@@ -20,6 +18,7 @@ namespace SmartChess.Models.Chess
                 return $"/Resources/Images/{Type}_{colorSuffix}.png";
             }
         }
+
         protected ChessPiece(Color color, Position position)
         {
             Color = color;
@@ -33,8 +32,7 @@ namespace SmartChess.Models.Chess
         public virtual void MoveTo(Position newPosition)
         {
             Position = newPosition;
-            HasMoved = true;
-            //ImagePath = $"/Resources/Images/{Type}_{Color}.png";
+            HasMoved = false;
         }
 
         protected virtual bool IsInBounds(Position pos) => pos.X >= 0 && pos.X < 8 && pos.Y >= 0 && pos.Y < 8;

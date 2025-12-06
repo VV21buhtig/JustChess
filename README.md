@@ -1260,7 +1260,6 @@ namespace SmartChess.Data.Repository
 ```csharp
 ﻿using SmartChess.Models.Chess.Enums;
 using SmartChess.Models.Chess.Pieces;
-using SmartChess.Models.Chess;
 using System;
 using System.Linq;
 
@@ -1317,6 +1316,36 @@ namespace SmartChess.Models.Chess
             _squares[7, 7] = new Rook(Color.Black, new Position(7, 7));
         }
 
+        // Метод проверки атаки на клетку
+        public bool IsSquareAttacked(Position position, Color attackerColor)
+        {
+            for (int x = 0; x < 8; x++)
+            {
+                for (int y = 0; y < 8; y++)
+                {
+                    var piece = this[x, y];
+                    if (piece != null && piece.Color == attackerColor)
+                    {
+                        // Для короля проверяем атаку по-особому (он бьет только соседние клетки)
+                        if (piece.Type == PieceType.King)
+                        {
+                            var dx = Math.Abs(position.X - x);
+                            var dy = Math.Abs(position.Y - y);
+                            if (dx <= 1 && dy <= 1 && !(dx == 0 && dy == 0))
+                            {
+                                return true;
+                            }
+                        }
+                        else if (piece.IsAttackingSquare(position, this))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
         public bool IsInCheck(Color color)
         {
             Position kingPos = default;
@@ -1335,22 +1364,10 @@ namespace SmartChess.Models.Chess
                 }
                 if (found) break;
             }
-            if (!found) return false; 
-            for (int x = 0; x < 8; x++)
-            {
-                for (int y = 0; y < 8; y++)
-                {
-                    var piece = this[x, y];
-                    if (piece != null && piece.Color != color)
-                    {
-                        if (piece.IsAttackingSquare(kingPos, this))
-                        {
-                            return true;
-                        }
-                    }
-                }
-            }
-            return false;
+            if (!found) return false;
+
+            // Используем новый метод IsSquareAttacked
+            return IsSquareAttacked(kingPos, color == Color.White ? Color.Black : Color.White);
         }
 
         public bool IsCheckmate(Color color)
@@ -1364,21 +1381,21 @@ namespace SmartChess.Models.Chess
                     var piece = this[x, y];
                     if (piece != null && piece.Color == color)
                     {
-                        var originalPosition = piece.Position;  // ←←← СОХРАНИТЬ ОРИГИНАЛЬНУЮ ПОЗИЦИЮ
+                        var originalPosition = piece.Position;
                         var possibleMoves = piece.GetPossibleMoves(this);
 
                         foreach (var move in possibleMoves)
                         {
                             var capturedPiece = this[move];
                             this[move] = piece;
-                            this[originalPosition] = null;  // ←←← Использовать originalPosition
+                            this[originalPosition] = null;
                             piece.MoveTo(move);
 
                             bool stillInCheck = IsInCheck(color);
 
-                            // ВОССТАНОВЛЕНИЕ
+                            // Восстановление
                             this[originalPosition] = piece;
-                            piece.MoveTo(originalPosition);  // ←←← ВЕРНУТЬ ОРИГИНАЛЬНУЮ ПОЗИЦИЮ
+                            piece.MoveTo(originalPosition);
                             this[move] = capturedPiece;
 
                             if (!stillInCheck) return false;
@@ -1388,40 +1405,6 @@ namespace SmartChess.Models.Chess
             }
             return true;
         }
-        //public bool IsCheckmate(Color color)
-        //{
-        //    if (!IsInCheck(color)) return false; 
-        //    for (int x = 0; x < 8; x++)
-        //    {
-        //        for (int y = 0; y < 8; y++)
-        //        {
-        //            var piece = this[x, y];
-        //            if (piece != null && piece.Color == color)
-        //            {
-        //                var possibleMoves = piece.GetPossibleMoves(this);
-        //                foreach (var move in possibleMoves)
-        //                {
-        //                    var capturedPiece = this[move];
-        //                    this[move] = piece;
-        //                    this[piece.Position] = null;
-        //                    piece.MoveTo(move);
-
-        //                    bool stillInCheck = IsInCheck(color);
-
-        //                    this[piece.Position] = piece;
-        //                    piece.MoveTo(new Position(x, y));
-        //                    this[move] = capturedPiece;
-
-        //                    if (!stillInCheck)
-        //                    {
-        //                        return false; 
-        //                    }
-        //                }
-        //            }
-        //        }
-        //    }
-        //    return true;
-        //}
 
         public bool IsStalemate(Color color)
         {
@@ -1434,7 +1417,7 @@ namespace SmartChess.Models.Chess
                     var piece = this[x, y];
                     if (piece != null && piece.Color == color)
                     {
-                        var originalPosition = piece.Position;  // ←←← СОХРАНИТЬ
+                        var originalPosition = piece.Position;
                         var possibleMoves = piece.GetPossibleMoves(this);
 
                         foreach (var move in possibleMoves)
@@ -1447,7 +1430,7 @@ namespace SmartChess.Models.Chess
                             bool stillInCheck = IsInCheck(color);
 
                             this[originalPosition] = piece;
-                            piece.MoveTo(originalPosition);  // ←←← ВЕРНУТЬ
+                            piece.MoveTo(originalPosition);
                             this[move] = capturedPiece;
 
                             if (!stillInCheck) return false;
@@ -1457,27 +1440,25 @@ namespace SmartChess.Models.Chess
             }
             return true;
         }
-        //public bool IsStalemate(Color color)
-        //{
-        //    if (IsInCheck(color)) return false;
 
-        //    for (int x = 0; x < 8; x++)
-        //    {
-        //        for (int y = 0; y < 8; y++)
-        //        {
-        //            var piece = this[x, y];
-        //            if (piece != null && piece.Color == color)
-        //            {
-        //                var possibleMoves = piece.GetPossibleMoves(this);
-        //                if (possibleMoves.Any())
-        //                {
-        //                    return false; 
-        //                }
-        //            }
-        //        }
-        //    }
-        //    return true; 
-        //}
+        // Метод для выполнения рокировки
+        public void PerformCastling(Position kingFrom, Position kingTo, Position rookFrom, Position rookTo)
+        {
+            var king = this[kingFrom] as King;
+            var rook = this[rookFrom] as Rook;
+
+            if (king == null || rook == null) return;
+
+            // Перемещаем короля
+            this[kingFrom] = null;
+            this[kingTo] = king;
+            king.MoveTo(kingTo);
+
+            // Перемещаем ладью
+            this[rookFrom] = null;
+            this[rookTo] = rook;
+            rook.MoveTo(rookTo);
+        }
     }
 }
 ```
@@ -1501,8 +1482,6 @@ namespace SmartChess.Models.Chess
         public abstract PieceType Type { get; }
         public bool HasMoved { get; protected set; }
 
-        //public string ImagePath { get; protected set; } = string.Empty;
-        //public string ImagePath => $"/Resources/Images/{Type}_{Color}.png";
         public string ImagePath
         {
             get
@@ -1511,6 +1490,7 @@ namespace SmartChess.Models.Chess
                 return $"/Resources/Images/{Type}_{colorSuffix}.png";
             }
         }
+
         protected ChessPiece(Color color, Position position)
         {
             Color = color;
@@ -1524,8 +1504,7 @@ namespace SmartChess.Models.Chess
         public virtual void MoveTo(Position newPosition)
         {
             Position = newPosition;
-            HasMoved = true;
-            //ImagePath = $"/Resources/Images/{Type}_{Color}.png";
+            HasMoved = false;
         }
 
         protected virtual bool IsInBounds(Position pos) => pos.X >= 0 && pos.X < 8 && pos.Y >= 0 && pos.Y < 8;
@@ -1682,13 +1661,13 @@ namespace SmartChess.Models.Chess.Pieces
 
         public King(Color color, Position position) : base(color, position)
         {
-            //ImagePath = color == Color.White ? "/Resources/Images/King_W.png" : "/Resources/Images/King_B.png";
         }
 
         public override IEnumerable<Position> GetPossibleMoves(Board board)
         {
             var moves = new List<Position>();
 
+            // Обычные ходы короля
             int[] dx = { -1, -1, -1, 0, 0, 1, 1, 1 };
             int[] dy = { -1, 0, 1, -1, 1, -1, 0, 1 };
 
@@ -1698,10 +1677,15 @@ namespace SmartChess.Models.Chess.Pieces
                 if (IsInBounds(newPos) &&
                     (board[newPos] == null || board[newPos].Color != Color))
                 {
-                    moves.Add(newPos);
+                    // Проверяем, что ход не оставляет короля под шахом
+                    if (!WouldBeInCheck(newPos, board))
+                    {
+                        moves.Add(newPos);
+                    }
                 }
             }
 
+            // Добавляем рокировки
             moves.AddRange(GetCastlingMoves(board));
 
             return moves;
@@ -1711,59 +1695,141 @@ namespace SmartChess.Models.Chess.Pieces
         {
             var moves = new List<Position>();
 
+            System.Diagnostics.Trace.WriteLine($"=== GET CASTLING MOVES for {Color} king at {Position} ===");
+            System.Diagnostics.Trace.WriteLine($"HasMoved: {HasMoved}, IsInCheck: {board.IsInCheck(Color)}");
+
             if (HasMoved || board.IsInCheck(Color))
+            {
+                System.Diagnostics.Trace.WriteLine("=== Cannot castle: king has moved or is in check ===");
                 return moves;
+            }
 
             int kingRow = Color == Color.White ? 0 : 7;
 
-            if (CanCastleKingside(board, kingRow))
+            System.Diagnostics.Trace.WriteLine($"King row: {kingRow}, Current position: {Position}");
+            System.Diagnostics.Trace.WriteLine($"Position.Y = {Position.Y}, Position.X = {Position.X}");
+
+            // Проверяем рокировку только если король на своей начальной позиции
+            if (Position.Y != kingRow || Position.X != 4)
             {
-                moves.Add(new Position(6, kingRow));
+                System.Diagnostics.Trace.WriteLine($"=== King not at starting position: expected (4,{kingRow}), got {Position} ===");
+                return moves;
             }
 
+            // Длинная рокировка (левая) - король на c
             if (CanCastleQueenside(board, kingRow))
             {
-                moves.Add(new Position(2, kingRow));
+                var queensidePos = new Position(2, kingRow);
+                moves.Add(queensidePos);
+                System.Diagnostics.Trace.WriteLine($"=== Adding queenside castling to {queensidePos} ===");
             }
 
+            // Короткая рокировка (правая) - король на g
+            if (CanCastleKingside(board, kingRow))
+            {
+                var kingsidePos = new Position(6, kingRow);
+                moves.Add(kingsidePos);
+                System.Diagnostics.Trace.WriteLine($"=== Adding kingside castling to {kingsidePos} ===");
+            }
+
+            System.Diagnostics.Trace.WriteLine($"=== Total castling moves: {moves.Count} ===");
             return moves;
         }
-
         private bool CanCastleKingside(Board board, int kingRow)
         {
+            // Проверяем ладью на h файле
             var kingsideRook = board[7, kingRow] as Rook;
             if (kingsideRook == null || kingsideRook.Color != Color || kingsideRook.HasMoved)
                 return false;
 
+            // Проверяем пустые клетки между королем и ладьей
             for (int x = 5; x <= 6; x++)
             {
                 if (board[x, kingRow] != null)
                     return false;
             }
 
-            return !board.IsInCheck(Color) &&
-                   !WouldBeInCheckAfterMove(new Position(5, kingRow), board) &&
-                   !WouldBeInCheckAfterMove(new Position(6, kingRow), board);
+            // Проверяем, что клетки, через которые проходит король, не атакованы
+            var enemyColor = Color == Color.White ? Color.Black : Color.White;
+
+            // Клетка f (5) не должна быть атакована
+            if (board.IsSquareAttacked(new Position(5, kingRow), enemyColor))
+                return false;
+
+            // Клетка g (6) не должна быть атакована
+            if (board.IsSquareAttacked(new Position(6, kingRow), enemyColor))
+                return false;
+
+            return true;
         }
 
         private bool CanCastleQueenside(Board board, int kingRow)
         {
-            var queensideRook = board[0, kingRow] as Rook;
-            if (queensideRook == null || queensideRook.Color != Color || queensideRook.HasMoved)
-                return false;
+            System.Diagnostics.Trace.WriteLine($"=== CHECKING QUEENSIDE CASTLING for {Color} at row {kingRow} ===");
 
-            for (int x = 1; x <= 3; x++)
+            // Проверяем ладью на a файле
+            var queensideRook = board[0, kingRow] as Rook;
+            if (queensideRook == null)
             {
-                if (board[x, kingRow] != null)
-                    return false;
+                System.Diagnostics.Trace.WriteLine("=== FAIL: No rook at a-file ===");
+                return false;
             }
 
-            return !board.IsInCheck(Color) &&
-                   !WouldBeInCheckAfterMove(new Position(3, kingRow), board) &&
-                   !WouldBeInCheckAfterMove(new Position(2, kingRow), board);
+            if (queensideRook.Color != Color)
+            {
+                System.Diagnostics.Trace.WriteLine("=== FAIL: Rook color mismatch ===");
+                return false;
+            }
+
+            if (queensideRook.HasMoved)
+            {
+                System.Diagnostics.Trace.WriteLine("=== FAIL: Rook has moved ===");
+                return false;
+            }
+
+            System.Diagnostics.Trace.WriteLine("=== Rook check passed ===");
+
+            // Проверяем пустые клетки между королем и ладьей
+            for (int x = 1; x <= 3; x++)
+            {
+                var pieceAtPos = board[x, kingRow];
+                if (pieceAtPos != null)
+                {
+                    System.Diagnostics.Trace.WriteLine($"=== FAIL: Cell ({x}, {kingRow}) is occupied by {pieceAtPos.Type} ===");
+                    return false;
+                }
+            }
+
+            System.Diagnostics.Trace.WriteLine("=== Empty squares check passed ===");
+
+            // Проверяем, что клетки, через которые проходит король, не атакованы
+            var enemyColor = Color == Color.White ? Color.Black : Color.White;
+
+            // Клетка d (3) не должна быть атакована
+            var posD = new Position(3, kingRow);
+            if (board.IsSquareAttacked(posD, enemyColor))
+            {
+                System.Diagnostics.Trace.WriteLine($"=== FAIL: Cell {posD} is attacked ===");
+                return false;
+            }
+
+            System.Diagnostics.Trace.WriteLine($"=== Cell {posD} is safe ===");
+
+            // Клетка c (2) не должна быть атакована
+            var posC = new Position(2, kingRow);
+            if (board.IsSquareAttacked(posC, enemyColor))
+            {
+                System.Diagnostics.Trace.WriteLine($"=== FAIL: Cell {posC} is attacked ===");
+                return false;
+            }
+
+            System.Diagnostics.Trace.WriteLine($"=== Cell {posC} is safe ===");
+            System.Diagnostics.Trace.WriteLine($"=== ALL QUEENSIDE CASTLING CONDITIONS MET ===");
+
+            return true;
         }
 
-        private bool WouldBeInCheckAfterMove(Position newPosition, Board board)
+        private bool WouldBeInCheck(Position newPosition, Board board)
         {
             var originalPosition = Position;
             var originalPiece = board[newPosition];
@@ -1792,6 +1858,17 @@ namespace SmartChess.Models.Chess.Pieces
             int dx = Math.Abs(target.X - Position.X);
             int dy = Math.Abs(target.Y - Position.Y);
             return dx <= 1 && dy <= 1 && (dx != 0 || dy != 0);
+        }
+
+        // Переопределяем MoveTo для рокировки
+        public override void MoveTo(Position newPosition)
+        {
+            // Если это рокировка, HasMoved уже будет true
+            if (!HasMoved)
+            {
+                HasMoved = true;
+            }
+            Position = newPosition;
         }
     }
 }
@@ -2058,7 +2135,6 @@ namespace SmartChess.Models.Chess.Pieces
 
         public Rook(Color color, Position position) : base(color, position)
         {
-            //ImagePath = color == Color.White ? "/Resources/Images/Rook_W.png" : "/Resources/Images/Rook_B.png";
         }
 
         public override IEnumerable<Position> GetPossibleMoves(Board board)
@@ -2101,7 +2177,9 @@ namespace SmartChess.Models.Chess.Pieces
 
         public override bool IsAttackingSquare(Position target, Board board)
         {
-            return GetPossibleMoves(board).Contains(target);
+            // Ладья атакует по вертикали или горизонтали
+            return (target.X == Position.X || target.Y == Position.Y) &&
+                   IsValidMove(target, board);
         }
     }
 }
@@ -2659,6 +2737,7 @@ namespace SmartChess.Services
 ```csharp
 ﻿using SmartChess.Models.Chess;
 using SmartChess.Models.Chess.Enums;
+using SmartChess.Models.Chess.Pieces;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -2703,6 +2782,13 @@ namespace SmartChess.Services
 
             System.Diagnostics.Trace.WriteLine("=== MOVE VALID - EXECUTING ===");
 
+            // Проверяем, является ли ход рокировкой
+            if (piece.Type == PieceType.King && Math.Abs(from.X - to.X) == 2)
+            {
+                return await PerformCastlingAsync(from, to);
+            }
+
+            // Обычный ход
             var capturedPiece = CurrentBoard[to];
             CurrentBoard[to] = piece;
             CurrentBoard[from] = null;
@@ -2737,47 +2823,81 @@ namespace SmartChess.Services
 
             return true;
         }
-        //public async Task<bool> MakeMoveAsync(Position from, Position to)
-        //{
-        //    System.Diagnostics.Trace.WriteLine($"=== CHESS ENGINE MOVE: {from} -> {to} ===");
-        //    var piece = CurrentBoard[from];
-        //    if (piece == null || piece.Color != CurrentPlayer || !piece.IsValidMove(to, CurrentBoard))
-        //    {
-        //        System.Diagnostics.Trace.WriteLine("=== ERROR: No piece at from position ===");
-        //        return false;
-        //    }
 
-        //    var capturedPiece = CurrentBoard[to];
-        //    CurrentBoard[to] = piece;
-        //    CurrentBoard[from] = null;
-        //    piece.MoveTo(to);
+        private async Task<bool> PerformCastlingAsync(Position kingFrom, Position kingTo)
+        {
+            System.Diagnostics.Trace.WriteLine($"=== PERFORMING CASTLING: {kingFrom} -> {kingTo} ===");
 
-        //    bool inCheck = CurrentBoard.IsInCheck(CurrentPlayer);
-        //    if (inCheck)
-        //    {
-        //        CurrentBoard[from] = piece;
-        //        CurrentBoard[to] = capturedPiece;
-        //        piece.MoveTo(from);
-        //        return false;
-        //    }
+            var king = CurrentBoard[kingFrom] as King;
+            if (king == null) return false;
 
-        //    CurrentPlayer = CurrentPlayer == Color.White ? Color.Black : Color.White;
+            int kingRow = king.Color == Color.White ? 0 : 7;
+            Position rookFrom, rookTo;
 
-        //    if (CurrentBoard.IsCheckmate(CurrentPlayer))
-        //    {
-        //        GameState = GameState.Checkmate;
-        //    }
-        //    else if (CurrentBoard.IsStalemate(CurrentPlayer))
-        //    {
-        //        GameState = GameState.Stalemate;
-        //    }
-        //    else
-        //    {
-        //        GameState = GameState.InProgress;
-        //    }
+            // ОПРЕДЕЛЯЕМ ТИП РОКИРОВКИ ПРАВИЛЬНО!
+            // Короткая рокировка (король на g): kingTo.X == 6
+            // Длинная рокировка (король на c): kingTo.X == 2
 
-        //    return true;
-        //}
+            if (kingTo.X == 6) // Короткая рокировка (правая)
+            {
+                rookFrom = new Position(7, kingRow);
+                rookTo = new Position(5, kingRow);
+            }
+            else if (kingTo.X == 2) // Длинная рокировка (левая)
+            {
+                rookFrom = new Position(0, kingRow);
+                rookTo = new Position(3, kingRow);
+            }
+            else
+            {
+                System.Diagnostics.Trace.WriteLine($"=== ERROR: Invalid castling move to {kingTo} ===");
+                return false;
+            }
+
+            System.Diagnostics.Trace.WriteLine($"=== CASTLING TYPE: kingFrom={kingFrom}, kingTo={kingTo}, rookFrom={rookFrom}, rookTo={rookTo} ===");
+
+            // Проверяем, что ладья существует и не двигалась
+            var rook = CurrentBoard[rookFrom] as Rook;
+            if (rook == null)
+            {
+                System.Diagnostics.Trace.WriteLine($"=== ERROR: No rook at {rookFrom} ===");
+                return false;
+            }
+
+            if (rook.HasMoved)
+            {
+                System.Diagnostics.Trace.WriteLine($"=== ERROR: Rook has already moved ===");
+                return false;
+            }
+
+            if (rook.Color != king.Color)
+            {
+                System.Diagnostics.Trace.WriteLine($"=== ERROR: Rook color mismatch ===");
+                return false;
+            }
+
+            // Выполняем рокировку через метод Board
+            CurrentBoard.PerformCastling(kingFrom, kingTo, rookFrom, rookTo);
+
+            CurrentPlayer = CurrentPlayer == Color.White ? Color.Black : Color.White;
+
+            // Обновление состояния игры
+            if (CurrentBoard.IsCheckmate(CurrentPlayer))
+            {
+                GameState = GameState.Checkmate;
+            }
+            else if (CurrentBoard.IsStalemate(CurrentPlayer))
+            {
+                GameState = GameState.Stalemate;
+            }
+            else
+            {
+                GameState = GameState.InProgress;
+            }
+
+            System.Diagnostics.Trace.WriteLine($"=== CASTLING SUCCESS! New player: {CurrentPlayer} ===");
+            return true;
+        }
 
         public async Task<List<Position>> GetPossibleMovesAsync(Position position)
         {
@@ -2786,24 +2906,58 @@ namespace SmartChess.Services
             {
                 return new List<Position>();
             }
+
             var possibleMoves = piece.GetPossibleMoves(CurrentBoard);
             var filteredMoves = new List<Position>();
 
             foreach (var move in possibleMoves)
             {
-                var capturedPiece = CurrentBoard[move];
-                CurrentBoard[move] = piece;
-                CurrentBoard[piece.Position] = null;
-                piece.MoveTo(move);
-
-                if (!CurrentBoard.IsInCheck(CurrentPlayer))
+                // Для рокировки проверяем особые условия
+                if (piece.Type == PieceType.King && Math.Abs(position.X - move.X) == 2)
                 {
-                    filteredMoves.Add(move);
-                }
+                    // Рокировка - проверяем, не находится ли король под шахом
+                    if (!CurrentBoard.IsInCheck(CurrentPlayer))
+                    {
+                        // Дополнительная проверка для рокировки
+                        int kingRow = piece.Color == Color.White ? 0 : 7;
 
-                CurrentBoard[piece.Position] = piece;
-                piece.MoveTo(position);
-                CurrentBoard[move] = capturedPiece;
+                        if (move.X == 6) // Короткая рокировка
+                        {
+                            // Проверяем, что клетки между королем и ладьей пусты
+                            if (CurrentBoard[5, kingRow] == null && CurrentBoard[6, kingRow] == null)
+                            {
+                                filteredMoves.Add(move);
+                            }
+                        }
+                        else if (move.X == 2) // Длинная рокировка
+                        {
+                            // Проверяем, что клетки между королем и ладьей пусты
+                            if (CurrentBoard[1, kingRow] == null &&
+                                CurrentBoard[2, kingRow] == null &&
+                                CurrentBoard[3, kingRow] == null)
+                            {
+                                filteredMoves.Add(move);
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    // Обычные ходы
+                    var capturedPiece = CurrentBoard[move];
+                    CurrentBoard[move] = piece;
+                    CurrentBoard[piece.Position] = null;
+                    piece.MoveTo(move);
+
+                    if (!CurrentBoard.IsInCheck(CurrentPlayer))
+                    {
+                        filteredMoves.Add(move);
+                    }
+
+                    CurrentBoard[piece.Position] = piece;
+                    piece.MoveTo(position);
+                    CurrentBoard[move] = capturedPiece;
+                }
             }
 
             return filteredMoves;

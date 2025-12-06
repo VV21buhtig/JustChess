@@ -1,6 +1,5 @@
 ﻿using SmartChess.Models.Chess.Enums;
 using SmartChess.Models.Chess.Pieces;
-using SmartChess.Models.Chess;
 using System;
 using System.Linq;
 
@@ -57,6 +56,36 @@ namespace SmartChess.Models.Chess
             _squares[7, 7] = new Rook(Color.Black, new Position(7, 7));
         }
 
+        // Метод проверки атаки на клетку
+        public bool IsSquareAttacked(Position position, Color attackerColor)
+        {
+            for (int x = 0; x < 8; x++)
+            {
+                for (int y = 0; y < 8; y++)
+                {
+                    var piece = this[x, y];
+                    if (piece != null && piece.Color == attackerColor)
+                    {
+                        // Для короля проверяем атаку по-особому (он бьет только соседние клетки)
+                        if (piece.Type == PieceType.King)
+                        {
+                            var dx = Math.Abs(position.X - x);
+                            var dy = Math.Abs(position.Y - y);
+                            if (dx <= 1 && dy <= 1 && !(dx == 0 && dy == 0))
+                            {
+                                return true;
+                            }
+                        }
+                        else if (piece.IsAttackingSquare(position, this))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
         public bool IsInCheck(Color color)
         {
             Position kingPos = default;
@@ -75,22 +104,10 @@ namespace SmartChess.Models.Chess
                 }
                 if (found) break;
             }
-            if (!found) return false; 
-            for (int x = 0; x < 8; x++)
-            {
-                for (int y = 0; y < 8; y++)
-                {
-                    var piece = this[x, y];
-                    if (piece != null && piece.Color != color)
-                    {
-                        if (piece.IsAttackingSquare(kingPos, this))
-                        {
-                            return true;
-                        }
-                    }
-                }
-            }
-            return false;
+            if (!found) return false;
+
+            // Используем новый метод IsSquareAttacked
+            return IsSquareAttacked(kingPos, color == Color.White ? Color.Black : Color.White);
         }
 
         public bool IsCheckmate(Color color)
@@ -104,21 +121,21 @@ namespace SmartChess.Models.Chess
                     var piece = this[x, y];
                     if (piece != null && piece.Color == color)
                     {
-                        var originalPosition = piece.Position;  // ←←← СОХРАНИТЬ ОРИГИНАЛЬНУЮ ПОЗИЦИЮ
+                        var originalPosition = piece.Position;
                         var possibleMoves = piece.GetPossibleMoves(this);
 
                         foreach (var move in possibleMoves)
                         {
                             var capturedPiece = this[move];
                             this[move] = piece;
-                            this[originalPosition] = null;  // ←←← Использовать originalPosition
+                            this[originalPosition] = null;
                             piece.MoveTo(move);
 
                             bool stillInCheck = IsInCheck(color);
 
-                            // ВОССТАНОВЛЕНИЕ
+                            // Восстановление
                             this[originalPosition] = piece;
-                            piece.MoveTo(originalPosition);  // ←←← ВЕРНУТЬ ОРИГИНАЛЬНУЮ ПОЗИЦИЮ
+                            piece.MoveTo(originalPosition);
                             this[move] = capturedPiece;
 
                             if (!stillInCheck) return false;
@@ -128,40 +145,6 @@ namespace SmartChess.Models.Chess
             }
             return true;
         }
-        //public bool IsCheckmate(Color color)
-        //{
-        //    if (!IsInCheck(color)) return false; 
-        //    for (int x = 0; x < 8; x++)
-        //    {
-        //        for (int y = 0; y < 8; y++)
-        //        {
-        //            var piece = this[x, y];
-        //            if (piece != null && piece.Color == color)
-        //            {
-        //                var possibleMoves = piece.GetPossibleMoves(this);
-        //                foreach (var move in possibleMoves)
-        //                {
-        //                    var capturedPiece = this[move];
-        //                    this[move] = piece;
-        //                    this[piece.Position] = null;
-        //                    piece.MoveTo(move);
-
-        //                    bool stillInCheck = IsInCheck(color);
-
-        //                    this[piece.Position] = piece;
-        //                    piece.MoveTo(new Position(x, y));
-        //                    this[move] = capturedPiece;
-
-        //                    if (!stillInCheck)
-        //                    {
-        //                        return false; 
-        //                    }
-        //                }
-        //            }
-        //        }
-        //    }
-        //    return true;
-        //}
 
         public bool IsStalemate(Color color)
         {
@@ -174,7 +157,7 @@ namespace SmartChess.Models.Chess
                     var piece = this[x, y];
                     if (piece != null && piece.Color == color)
                     {
-                        var originalPosition = piece.Position;  // ←←← СОХРАНИТЬ
+                        var originalPosition = piece.Position;
                         var possibleMoves = piece.GetPossibleMoves(this);
 
                         foreach (var move in possibleMoves)
@@ -187,7 +170,7 @@ namespace SmartChess.Models.Chess
                             bool stillInCheck = IsInCheck(color);
 
                             this[originalPosition] = piece;
-                            piece.MoveTo(originalPosition);  // ←←← ВЕРНУТЬ
+                            piece.MoveTo(originalPosition);
                             this[move] = capturedPiece;
 
                             if (!stillInCheck) return false;
@@ -197,26 +180,24 @@ namespace SmartChess.Models.Chess
             }
             return true;
         }
-        //public bool IsStalemate(Color color)
-        //{
-        //    if (IsInCheck(color)) return false;
 
-        //    for (int x = 0; x < 8; x++)
-        //    {
-        //        for (int y = 0; y < 8; y++)
-        //        {
-        //            var piece = this[x, y];
-        //            if (piece != null && piece.Color == color)
-        //            {
-        //                var possibleMoves = piece.GetPossibleMoves(this);
-        //                if (possibleMoves.Any())
-        //                {
-        //                    return false; 
-        //                }
-        //            }
-        //        }
-        //    }
-        //    return true; 
-        //}
+        // Метод для выполнения рокировки
+        public void PerformCastling(Position kingFrom, Position kingTo, Position rookFrom, Position rookTo)
+        {
+            var king = this[kingFrom] as King;
+            var rook = this[rookFrom] as Rook;
+
+            if (king == null || rook == null) return;
+
+            // Перемещаем короля
+            this[kingFrom] = null;
+            this[kingTo] = king;
+            king.MoveTo(kingTo);
+
+            // Перемещаем ладью
+            this[rookFrom] = null;
+            this[rookTo] = rook;
+            rook.MoveTo(rookTo);
+        }
     }
 }
