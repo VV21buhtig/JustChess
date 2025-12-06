@@ -37,19 +37,23 @@
     <Border Background="#F8F8F8" CornerRadius="10" BorderBrush="#CCCCCC" BorderThickness="1" Padding="12">
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
             <Button Tag="Queen" Click="PieceButton_Click">
-                <Image Source="{Binding QueenImage}" Width="45" Height="45" 
+                <Image Source="{Binding QueenImage, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource StringToImageConverter}}" 
+                       Width="45" Height="45" 
                        Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
             </Button>
             <Button Tag="Rook" Click="PieceButton_Click">
-                <Image Source="{Binding RookImage}" Width="45" Height="45" 
+                <Image Source="{Binding RookImage, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource StringToImageConverter}}" 
+                       Width="45" Height="45" 
                        Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
             </Button>
             <Button Tag="Bishop" Click="PieceButton_Click">
-                <Image Source="{Binding BishopImage}" Width="45" Height="45" 
+                <Image Source="{Binding BishopImage, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource StringToImageConverter}}" 
+                       Width="45" Height="45" 
                        Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
             </Button>
             <Button Tag="Knight" Click="PieceButton_Click">
-                <Image Source="{Binding KnightImage}" Width="45" Height="45" 
+                <Image Source="{Binding KnightImage, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource StringToImageConverter}}" 
+                       Width="45" Height="45" 
                        Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
             </Button>
         </StackPanel>
