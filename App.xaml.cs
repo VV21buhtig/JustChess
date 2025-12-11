@@ -7,7 +7,6 @@ using SmartChess.Data.Repository;
 using SmartChess.Services;
 using SmartChess.ViewModels;
 using SmartChess.Views;
-using SmartChess.Algorithms;
 using System;
 using System.Windows;
 using System.Windows.Threading;
@@ -37,10 +36,7 @@ namespace SmartChess
                     services.AddScoped<AuthService>();
                     services.AddScoped<IChessEngine, ChessEngine>();
                     services.AddScoped<GameSessionService>();
-                    services.AddScoped<AlgorithmService>();
-                    services.AddScoped<PathFinder>();
-                    services.AddScoped<GameAnalyzer>();
-                    services.AddScoped<MoveCalculator>();
+
                     
 
                     // ViewModels
