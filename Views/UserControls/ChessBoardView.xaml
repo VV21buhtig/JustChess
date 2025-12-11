@@ -3,7 +3,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:local="clr-namespace:SmartChess.Views.UserControls"
              xmlns:components="clr-namespace:SmartChess.Views.Components"
              xmlns:converters="clr-namespace:SmartChess.Resources.Converters"
              mc:Ignorable="d"
@@ -11,24 +10,106 @@
 
     <UserControl.Resources>
         <converters:StringToImageSourceConverter x:Key="StringToImageConverter"/>
+        <Style x:Key="NotationLabelStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="Black"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
     </UserControl.Resources>
 
-    <Grid>
-        <ItemsControl ItemsSource="{Binding BoardSquares}">
-            <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                    <UniformGrid Columns="8" Rows="8"/>
-                </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                    <components:ChessSquare
-                        BackgroundColor="{Binding BackgroundColor}"
-                        ImagePath="{Binding PieceImagePath, Converter={StaticResource StringToImageConverter}}"
-                        Command="{Binding DataContext.SelectPieceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                        CommandParameter="{Binding Position}"/>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
+    <Grid Margin="10">
+        
+        <!-- Основной Grid с 10 строками и 10 столбцами: края — подписи, центр — доска -->
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <!-- Буквы сверху -->
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <!-- Буквы снизу -->
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <!-- Цифры слева -->
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <!-- Цифры справа -->
+            </Grid.ColumnDefinitions>
+
+            <!-- Верхние буквы: a b c d e f g h -->
+            <TextBlock Grid.Row="0" Grid.Column="1" Text="a" Style="{StaticResource NotationLabelStyle}"/>
+            <TextBlock Grid.Row="0" Grid.Column="2" Text="b" Style="{StaticResource NotationLabelStyle}"/>
+            <TextBlock Grid.Row="0" Grid.Column="3" Text="c" Style="{StaticResource NotationLabelStyle}"/>
+            <TextBlock Grid.Row="0" Grid.Column="4" Text="d" Style="{StaticResource NotationLabelStyle}"/>
+            <TextBlock Grid.Row="0" Grid.Column="5" Text="e" Style="{StaticResource NotationLabelStyle}"/>
+            <TextBlock Grid.Row="0" Grid.Column="6" Text="f" Style="{StaticResource NotationLabelStyle}"/>
+            <TextBlock Grid.Row="0" Grid.Column="7" Text="g" Style="{StaticResource NotationLabelStyle}"/>
+            <TextBlock Grid.Row="0" Grid.Column="8" Text="h" Style="{StaticResource NotationLabelStyle}"/>
+
+            <!-- Нижние буквы -->
+            <TextBlock Grid.Row="9" Grid.Column="1" Text="a" Style="{StaticResource NotationLabelStyle}"/>
+            <TextBlock Grid.Row="9" Grid.Column="2" Text="b" Style="{StaticResource NotationLabelStyle}"/>
+            <TextBlock Grid.Row="9" Grid.Column="3" Text="c" Style="{StaticResource NotationLabelStyle}"/>
+            <TextBlock Grid.Row="9" Grid.Column="4" Text="d" Style="{StaticResource NotationLabelStyle}"/>
+            <TextBlock Grid.Row="9" Grid.Column="5" Text="e" Style="{StaticResource NotationLabelStyle}"/>
+            <TextBlock Grid.Row="9" Grid.Column="6" Text="f" Style="{StaticResource NotationLabelStyle}"/>
+            <TextBlock Grid.Row="9" Grid.Column="7" Text="g" Style="{StaticResource NotationLabelStyle}"/>
+            <TextBlock Grid.Row="9" Grid.Column="8" Text="h" Style="{StaticResource NotationLabelStyle}"/>
+
+            <!-- Левые цифры: 8 7 6 5 4 3 2 1 -->
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="8" Style="{StaticResource NotationLabelStyle}"/>
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="7" Style="{StaticResource NotationLabelStyle}"/>
+            <TextBlock Grid.Row="3" Grid.Column="0" Text="6" Style="{StaticResource NotationLabelStyle}"/>
+            <TextBlock Grid.Row="4" Grid.Column="0" Text="5" Style="{StaticResource NotationLabelStyle}"/>
+            <TextBlock Grid.Row="5" Grid.Column="0" Text="4" Style="{StaticResource NotationLabelStyle}"/>
+            <TextBlock Grid.Row="6" Grid.Column="0" Text="3" Style="{StaticResource NotationLabelStyle}"/>
+            <TextBlock Grid.Row="7" Grid.Column="0" Text="2" Style="{StaticResource NotationLabelStyle}"/>
+            <TextBlock Grid.Row="8" Grid.Column="0" Text="1" Style="{StaticResource NotationLabelStyle}"/>
+
+            <!-- Правые цифры -->
+            <TextBlock Grid.Row="1" Grid.Column="9" Text="8" Style="{StaticResource NotationLabelStyle}"/>
+            <TextBlock Grid.Row="2" Grid.Column="9" Text="7" Style="{StaticResource NotationLabelStyle}"/>
+            <TextBlock Grid.Row="3" Grid.Column="9" Text="6" Style="{StaticResource NotationLabelStyle}"/>
+            <TextBlock Grid.Row="4" Grid.Column="9" Text="5" Style="{StaticResource NotationLabelStyle}"/>
+            <TextBlock Grid.Row="5" Grid.Column="9" Text="4" Style="{StaticResource NotationLabelStyle}"/>
+            <TextBlock Grid.Row="6" Grid.Column="9" Text="3" Style="{StaticResource NotationLabelStyle}"/>
+            <TextBlock Grid.Row="7" Grid.Column="9" Text="2" Style="{StaticResource NotationLabelStyle}"/>
+            <TextBlock Grid.Row="8" Grid.Column="9" Text="1" Style="{StaticResource NotationLabelStyle}"/>
+
+            <!-- Сама доска -->
+            <ItemsControl Grid.Row="1" Grid.RowSpan="8" Grid.Column="1" Grid.ColumnSpan="8"
+                          ItemsSource="{Binding BoardSquares}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Columns="8" Rows="8"/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <components:ChessSquare
+                            BackgroundColor="{Binding BackgroundColor}"
+                            ImagePath="{Binding PieceImagePath, Converter={StaticResource StringToImageConverter}}"
+                            Command="{Binding DataContext.SelectPieceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding Position}" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Grid>
     </Grid>
 </UserControl>
