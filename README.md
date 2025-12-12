@@ -64,10 +64,9 @@
    2. [ChessSquareViewModel.cs](#chesssquareviewmodelcs)
    3. [GameViewModel.cs](#gameviewmodelcs)
    4. [HistoryViewModel.cs](#historyviewmodelcs)
-   5. [MainViewModel.cs](#mainviewmodelcs)
-   6. [MoveHistoryItem.cs](#movehistoryitemcs)
-   7. [MoveHistoryViewModel.cs](#movehistoryviewmodelcs)
-   8. [ProfileViewModel.cs](#profileviewmodelcs)
+   5. [ILoadableViewModel.cs](#iloadableviewmodelcs)
+   6. [MainViewModel.cs](#mainviewmodelcs)
+   7. [ProfileViewModel.cs](#profileviewmodelcs)
 18. [Views](#views)
    1. [MainWindow.xaml](#mainwindowxaml)
    2. [MainWindow.xaml.cs](#mainwindowxamlcs)
@@ -78,8 +77,6 @@
    4. [PieceVisual.xaml.cs](#piecevisualxamlcs)
    5. [PromotionPopup.xaml](#promotionpopupxaml)
    6. [PromotionPopup.xaml.cs](#promotionpopupxamlcs)
-   7. [StatusPanel.xaml](#statuspanelxaml)
-   8. [StatusPanel.xaml.cs](#statuspanelxamlcs)
 20. [Views/Usercontrols](#views-usercontrols)
    1. [ChessBoardView.xaml](#chessboardviewxaml)
    2. [ChessBoardView.xaml.cs](#chessboardviewxamlcs)
@@ -87,12 +84,10 @@
    4. [GameHistoryView.xaml.cs](#gamehistoryviewxamlcs)
    5. [LoginView.xaml](#loginviewxaml)
    6. [LoginView.xaml.cs](#loginviewxamlcs)
-   7. [MoveHistoryPanel.xaml](#movehistorypanelxaml)
-   8. [MoveHistoryPanel.xaml.cs](#movehistorypanelxamlcs)
-   9. [RegisterView.xaml](#registerviewxaml)
-   10. [RegisterView.xaml.cs](#registerviewxamlcs)
-   11. [UserProfileView.xaml](#userprofileviewxaml)
-   12. [UserProfileView.xaml.cs](#userprofileviewxamlcs)
+   7. [RegisterView.xaml](#registerviewxaml)
+   8. [RegisterView.xaml.cs](#registerviewxamlcs)
+   9. [UserProfileView.xaml](#userprofileviewxaml)
+   10. [UserProfileView.xaml.cs](#userprofileviewxamlcs)
 
 ## FILE 1: App.xaml
 
@@ -163,16 +158,14 @@ namespace SmartChess
                     services.AddScoped<IChessEngine, ChessEngine>();
                     services.AddScoped<GameSessionService>();
 
-                    
 
                     // ViewModels
-                    services.AddTransient<MainViewModel>();
                     services.AddTransient<GameViewModel>();
                     services.AddTransient<HistoryViewModel>();
                     services.AddTransient<ProfileViewModel>();
                     services.AddTransient<AuthViewModel>();
-                    services.AddTransient<MainWindow>();
-                    services.AddTransient<MoveHistoryViewModel>();
+                    services.AddTransient<MainViewModel>();
+
                     // Views
                     services.AddTransient<MainWindow>();
                 })
@@ -2496,8 +2489,7 @@ namespace SmartChess.Services
 <a id='chessenginecs'></a>
 
 ```csharp
-﻿// Services/ChessEngine.cs (ДОБАВЛЯЕМ к существующему коду)
-using SmartChess.Models.Chess;
+﻿using SmartChess.Models.Chess;
 using SmartChess.Models.Chess.Enums;
 using SmartChess.Models.Chess.Pieces;
 using System;
@@ -2512,24 +2504,11 @@ namespace SmartChess.Services
         public Color CurrentPlayer { get; private set; } = Color.White;
         public GameState GameState { get; private set; } = GameState.InProgress;
 
-        // ДОБАВЛЕНО: Поля для истории ходов
-        private List<MoveHistoryItem> _moveHistory = new List<MoveHistoryItem>();
-        private int _currentHistoryIndex = -1;
-
-        public List<MoveHistoryItem> MoveHistory => _moveHistory;
-        public int CurrentHistoryIndex => _currentHistoryIndex;
-        public bool CanUndo => _currentHistoryIndex >= 0;
-        public bool CanRedo => _currentHistoryIndex < _moveHistory.Count - 1;
-
         public void InitializeGame()
         {
             CurrentBoard.InitializeStandardPosition();
             CurrentPlayer = Color.White;
             GameState = GameState.InProgress;
-
-            // ДОБАВЛЕНО: Очищаем историю при новой игре
-            _moveHistory.Clear();
-            _currentHistoryIndex = -1;
         }
 
         public async Task<bool> MakeMoveAsync(Position from, Position to)
@@ -2557,30 +2536,18 @@ namespace SmartChess.Services
 
             System.Diagnostics.Trace.WriteLine("=== MOVE VALID - EXECUTING ===");
 
-            // Сохраняем информацию о ходе перед выполнением
-            ChessPiece? capturedPiece = CurrentBoard[to];
-            bool isCastling = piece.Type == PieceType.King && Math.Abs(from.X - to.X) == 2;
-            bool isPromotion = piece.Type == PieceType.Pawn &&
-                              (piece.Color == Color.White ? to.Y == 7 : to.Y == 0);
-
             // Проверяем, является ли ход рокировкой
-            if (isCastling)
+            if (piece.Type == PieceType.King && Math.Abs(from.X - to.X) == 2)
             {
-                bool success = await PerformCastlingAsync(from, to);
-                if (success)
-                {
-                    // ДОБАВЛЕНО: Сохраняем ход в историю
-                    await SaveMoveToHistory(from, to, piece, capturedPiece, isCastling, false, null);
-                }
-                return success;
+                return await PerformCastlingAsync(from, to);
             }
 
             // Обычный ход
+            var capturedPiece = CurrentBoard[to];
             CurrentBoard[to] = piece;
             CurrentBoard[from] = null;
-            piece.MoveTo(to, true);
+            piece.MoveTo(to);
 
-            // Проверяем, не ставит ли ход короля под шах
             bool inCheck = CurrentBoard.IsInCheck(CurrentPlayer);
             if (inCheck)
             {
@@ -2591,172 +2558,26 @@ namespace SmartChess.Services
                 return false;
             }
 
-            // Меняем игрока
             CurrentPlayer = CurrentPlayer == Color.White ? Color.Black : Color.White;
-
-            // ДОБАВЛЕНО: Сохраняем ход в историю
-            await SaveMoveToHistory(from, to, piece, capturedPiece, false, isPromotion, null);
-
-            // Обновляем состояние игры
-            UpdateGameState();
-
             System.Diagnostics.Trace.WriteLine($"=== MOVE SUCCESS! New player: {CurrentPlayer} ===");
-            return true;
-        }
 
-        // ДОБАВЛЕНО: Метод для сохранения хода в историю
-        private async Task SaveMoveToHistory(Position from, Position to, ChessPiece piece,
-                                           ChessPiece? capturedPiece, bool isCastling,
-                                           bool isPromotion, PieceType? promotionType)
-        {
-            // Если мы откатывались и делаем новый ход, удаляем будущие ходы
-            if (_currentHistoryIndex < _moveHistory.Count - 1)
-            {
-                _moveHistory.RemoveRange(_currentHistoryIndex + 1,
-                    _moveHistory.Count - _currentHistoryIndex - 1);
-            }
-
-            var moveItem = new MoveHistoryItem
-            {
-                MoveNumber = _moveHistory.Count + 1,
-                From = from,
-                To = to,
-                Piece = piece,
-                CapturedPiece = capturedPiece,
-                IsCastling = isCastling,
-                IsPromotion = isPromotion,
-                PromotionType = promotionType,
-                IsCheck = CurrentBoard.IsInCheck(CurrentPlayer),
-                IsCheckmate = CurrentBoard.IsCheckmate(CurrentPlayer),
-                PlayerColor = piece.Color
-            };
-
-            _moveHistory.Add(moveItem);
-            _currentHistoryIndex = _moveHistory.Count - 1;
-
-            await Task.CompletedTask;
-        }
-
-        // ДОБАВЛЕНО: Метод для отмены хода
-        public async Task<bool> UndoMove()
-        {
-            if (!CanUndo) return false;
-
-            var moveToUndo = _moveHistory[_currentHistoryIndex];
-            System.Diagnostics.Trace.WriteLine($"=== UNDO MOVE: {moveToUndo.From} -> {moveToUndo.To} ===");
-
-            // Возвращаем фигуру на место
-            CurrentBoard[moveToUndo.From] = moveToUndo.Piece;
-            CurrentBoard[moveToUndo.To] = moveToUndo.CapturedPiece;
-
-            if (moveToUndo.Piece != null)
-            {
-                moveToUndo.Piece.MoveTo(moveToUndo.From);
-            }
-
-            // Возвращаем предыдущего игрока
-            CurrentPlayer = moveToUndo.PlayerColor;
-
-            _currentHistoryIndex--;
-            UpdateGameState();
-
-            return true;
-        }
-
-        // ДОБАВЛЕНО: Метод для повтора хода
-        public async Task<bool> RedoMove()
-        {
-            if (!CanRedo) return false;
-
-            _currentHistoryIndex++;
-            var moveToRedo = _moveHistory[_currentHistoryIndex];
-            System.Diagnostics.Trace.WriteLine($"=== REDO MOVE: {moveToRedo.From} -> {moveToRedo.To} ===");
-
-            // Выполняем ход снова
-            var piece = CurrentBoard[moveToRedo.From];
-            if (piece == null) return false;
-
-            var capturedPiece = CurrentBoard[moveToRedo.To];
-
-            // Перемещаем фигуру
-            CurrentBoard[moveToRedo.To] = piece;
-            CurrentBoard[moveToRedo.From] = null;
-            piece.MoveTo(moveToRedo.To, true);
-
-            // Меняем игрока
-            CurrentPlayer = CurrentPlayer == Color.White ? Color.Black : Color.White;
-
-            UpdateGameState();
-            return true;
-        }
-
-        // ДОБАВЛЕНО: Метод для перехода к началу
-        public async Task<bool> GoToStart()
-        {
-            if (_currentHistoryIndex < 0) return false;
-
-            // Отменяем все ходы до начала
-            while (_currentHistoryIndex >= 0)
-            {
-                await UndoMove();
-            }
-
-            return true;
-        }
-
-        // ДОБАВЛЕНО: Метод для перехода к концу
-        public async Task<bool> GoToEnd()
-        {
-            if (_currentHistoryIndex >= _moveHistory.Count - 1) return false;
-
-            // Повторяем все ходы до конца
-            while (_currentHistoryIndex < _moveHistory.Count - 1)
-            {
-                await RedoMove();
-            }
-
-            return true;
-        }
-
-        // ДОБАВЛЕНО: Метод для перехода к конкретному ходу
-        public async Task<bool> GoToMove(int moveIndex)
-        {
-            if (moveIndex < -1 || moveIndex >= _moveHistory.Count) return false;
-
-            if (moveIndex < _currentHistoryIndex)
-            {
-                // Откатываемся назад
-                while (_currentHistoryIndex > moveIndex)
-                {
-                    await UndoMove();
-                }
-            }
-            else if (moveIndex > _currentHistoryIndex)
-            {
-                // Идём вперёд
-                while (_currentHistoryIndex < moveIndex)
-                {
-                    await RedoMove();
-                }
-            }
-
-            return true;
-        }
-
-        // ДОБАВЛЕНО: Метод для обновления состояния игры
-        private void UpdateGameState()
-        {
+            // Обновление состояния игры
             if (CurrentBoard.IsCheckmate(CurrentPlayer))
+            {
                 GameState = GameState.Checkmate;
+            }
             else if (CurrentBoard.IsStalemate(CurrentPlayer))
+            {
                 GameState = GameState.Stalemate;
-            else if (CurrentBoard.IsInCheck(CurrentPlayer))
-                GameState = GameState.Check;
+            }
             else
+            {
                 GameState = GameState.InProgress;
+            }
+
+            return true;
         }
 
-        // Существующий метод рокировки (без изменений)
         private async Task<bool> PerformCastlingAsync(Position kingFrom, Position kingTo)
         {
             System.Diagnostics.Trace.WriteLine($"=== PERFORMING CASTLING: {kingFrom} -> {kingTo} ===");
@@ -2766,6 +2587,10 @@ namespace SmartChess.Services
 
             int kingRow = king.Color == Color.White ? 0 : 7;
             Position rookFrom, rookTo;
+
+            // ОПРЕДЕЛЯЕМ ТИП РОКИРОВКИ ПРАВИЛЬНО!
+            // Короткая рокировка (король на g): kingTo.X == 6
+            // Длинная рокировка (король на c): kingTo.X == 2
 
             if (kingTo.X == 6) // Короткая рокировка (правая)
             {
@@ -2783,19 +2608,51 @@ namespace SmartChess.Services
                 return false;
             }
 
+            System.Diagnostics.Trace.WriteLine($"=== CASTLING TYPE: kingFrom={kingFrom}, kingTo={kingTo}, rookFrom={rookFrom}, rookTo={rookTo} ===");
+
+            // Проверяем, что ладья существует и не двигалась
+            var rook = CurrentBoard[rookFrom] as Rook;
+            if (rook == null)
+            {
+                System.Diagnostics.Trace.WriteLine($"=== ERROR: No rook at {rookFrom} ===");
+                return false;
+            }
+
+            if (rook.HasMoved)
+            {
+                System.Diagnostics.Trace.WriteLine($"=== ERROR: Rook has already moved ===");
+                return false;
+            }
+
+            if (rook.Color != king.Color)
+            {
+                System.Diagnostics.Trace.WriteLine($"=== ERROR: Rook color mismatch ===");
+                return false;
+            }
+
             // Выполняем рокировку через метод Board
             CurrentBoard.PerformCastling(kingFrom, kingTo, rookFrom, rookTo);
 
             CurrentPlayer = CurrentPlayer == Color.White ? Color.Black : Color.White;
 
             // Обновление состояния игры
-            UpdateGameState();
+            if (CurrentBoard.IsCheckmate(CurrentPlayer))
+            {
+                GameState = GameState.Checkmate;
+            }
+            else if (CurrentBoard.IsStalemate(CurrentPlayer))
+            {
+                GameState = GameState.Stalemate;
+            }
+            else
+            {
+                GameState = GameState.InProgress;
+            }
 
             System.Diagnostics.Trace.WriteLine($"=== CASTLING SUCCESS! New player: {CurrentPlayer} ===");
             return true;
         }
 
-        // Существующие методы (без изменений)
         public async Task<List<Position>> GetPossibleMovesAsync(Position position)
         {
             var piece = CurrentBoard[position];
@@ -2812,12 +2669,15 @@ namespace SmartChess.Services
                 // Для рокировки проверяем особые условия
                 if (piece.Type == PieceType.King && Math.Abs(position.X - move.X) == 2)
                 {
+                    // Рокировка - проверяем, не находится ли король под шахом
                     if (!CurrentBoard.IsInCheck(CurrentPlayer))
                     {
+                        // Дополнительная проверка для рокировки
                         int kingRow = piece.Color == Color.White ? 0 : 7;
 
                         if (move.X == 6) // Короткая рокировка
                         {
+                            // Проверяем, что клетки между королем и ладьей пусты
                             if (CurrentBoard[5, kingRow] == null && CurrentBoard[6, kingRow] == null)
                             {
                                 filteredMoves.Add(move);
@@ -2825,6 +2685,7 @@ namespace SmartChess.Services
                         }
                         else if (move.X == 2) // Длинная рокировка
                         {
+                            // Проверяем, что клетки между королем и ладьей пусты
                             if (CurrentBoard[1, kingRow] == null &&
                                 CurrentBoard[2, kingRow] == null &&
                                 CurrentBoard[3, kingRow] == null)
@@ -2999,36 +2860,65 @@ namespace SmartChess.Services
         public async Task StartNewGameAsync(User user)
         {
             _currentUser = user;
-            InitializeGame(); // Используем внутренний метод
-            // ... (логика создания игры в БД)
-        }
 
+            // Создаем новую игру в БД
+            _currentGame = new Game
+            {
+                UserId = user.Id,
+                StartTime = DateTime.Now,
+                Result = "В процессе"
+            };
+            _currentGame = await _databaseService.CreateGameAsync(_currentGame);
+
+            InitializeGame();
+        }
         public async Task<bool> MakeMoveAsync(Position from, Position to)
         {
-            //System.Diagnostics.Trace.WriteLine($"=== GAME SESSION MAKE MOVE: {from} -> {to} ===");
-            //if (_currentGame == null)
-            //{
-            //    System.Diagnostics.Trace.WriteLine("=== ERROR: No current game ===");
-            //    return false; // Игра не начата
-            //}
-
-            // Вызов метода из ChessEngine
             bool moveSuccess = await _chessEngine.MakeMoveAsync(from, to);
-            System.Diagnostics.Trace.WriteLine($"ChessEngine move success: {moveSuccess}");
 
-            if (moveSuccess)
+            if (moveSuccess && _currentGame != null && _currentUser != null)
             {
+                // Обновляем счетчик ходов
+                _currentGame.MoveCount++;
+
+                // Сохраняем ход в БД
+                var pieceAtDestination = _chessEngine.CurrentBoard[to];
+                var move = new Move
+                {
+                    GameId = _currentGame.Id,
+                    MoveNumber = _currentGame.MoveCount,
+                    FromPosition = from.ToChessNotation(),
+                    ToPosition = to.ToChessNotation(),
+                    PieceType = pieceAtDestination?.Type.ToString() ?? "",
+                    // ИСПРАВЛЕНО: заменили _currentPlayer на CurrentPlayer
+                    Color = CurrentPlayer.ToString(),
+                    IsCheck = _chessEngine.GameState == GameState.Check,
+                    IsCheckmate = _chessEngine.GameState == GameState.Checkmate
+                };
+
+                await _databaseService.CreateMoveAsync(move);
+
                 // Обновление состояния сессии
                 CurrentBoard = _chessEngine.CurrentBoard;
                 CurrentPlayer = _chessEngine.CurrentPlayer;
                 GameState = _chessEngine.GameState;
-                System.Diagnostics.Trace.WriteLine("=== MOVE SUCCESS IN SESSION ===");
-                // Запись хода в БД
-                // ... (логика создания и сохранения Move в БД)
-            }
-            else
-            {
-                System.Diagnostics.Trace.WriteLine("=== MOVE FAILED IN SESSION ===");
+
+                // Если игра завершена, обновляем запись в БД
+                if (GameState != Models.Chess.Enums.GameState.InProgress &&
+                    GameState != Models.Chess.Enums.GameState.Check)
+                {
+                    _currentGame.EndTime = DateTime.Now;
+                    _currentGame.Result = GameState switch
+                    {
+                        Models.Chess.Enums.GameState.Checkmate =>
+                            CurrentPlayer == Models.Chess.Enums.Color.White ? "Победа черных" : "Победа белых",
+                        Models.Chess.Enums.GameState.Stalemate => "Ничья",
+                        Models.Chess.Enums.GameState.Draw => "Ничья",
+                        _ => _currentGame.Result
+                    };
+
+                    await _databaseService.SaveChangesAsync();
+                }
             }
 
             return moveSuccess;
@@ -3049,8 +2939,7 @@ namespace SmartChess.Services
 <a id='ichessenginecs'></a>
 
 ```csharp
-﻿// Services/IChessEngine.cs
-using SmartChess.Models.Chess;
+﻿using SmartChess.Models.Chess;
 using SmartChess.Models.Chess.Enums;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -3063,24 +2952,11 @@ namespace SmartChess.Services
         Color CurrentPlayer { get; }
         GameState GameState { get; }
 
-        // ДОБАВЛЕНО: Свойства для истории
-        List<MoveHistoryItem> MoveHistory { get; }
-        int CurrentHistoryIndex { get; }
-        bool CanUndo { get; }
-        bool CanRedo { get; }
-
         void InitializeGame();
         Task<bool> MakeMoveAsync(Position from, Position to);
         Task<List<Position>> GetPossibleMovesAsync(Position position);
         Task<GameState> GetGameStateAsync();
         Task<Board> GetCurrentBoardStateAsync();
-
-        // ДОБАВЛЕНО: Методы для управления историей
-        Task<bool> UndoMove();
-        Task<bool> RedoMove();
-        Task<bool> GoToStart();
-        Task<bool> GoToEnd();
-        Task<bool> GoToMove(int moveIndex);
     }
 }
 ```
@@ -3727,109 +3603,48 @@ using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows;
-using System.Linq;
 
 namespace SmartChess.ViewModels
 {
     public class GameViewModel : INotifyPropertyChanged
     {
         private readonly GameSessionService _gameSessionService;
-        private readonly IChessEngine _chessEngine;
         private Board _currentBoard = new Board();
-        private Color _currentPlayer = Color.White;
-        private GameState _gameState = GameState.InProgress;
+        private Models.Chess.Enums.Color _currentPlayer = Models.Chess.Enums.Color.White;
+        private Models.Chess.Enums.GameState _gameState = Models.Chess.Enums.GameState.InProgress;
         private string _statusMessage = "Игра началась! Ход белых.";
         private Position? _selectedPosition;
         private Position? _pendingPromotionPosition;
         private Pawn? _pawnToPromote;
         private Window? _promotionWindow;
-        private Color? _checkmatedPlayer;
-        public RelayCommand ShowHistoryCommand { get; }
-        // ViewModel для истории ходов
-        private MoveHistoryViewModel _moveHistoryVM;
 
         public ObservableCollection<ChessSquareViewModel> BoardSquares { get; } = new ObservableCollection<ChessSquareViewModel>();
         public RelayCommand<Position> SelectPieceCommand { get; }
         public RelayCommand<Position> MovePieceCommand { get; }
 
-        // Команда для открытия истории ходов
-  
-
-        // Свойство для истории
-        public MoveHistoryViewModel MoveHistoryVM
-        {
-            get => _moveHistoryVM;
-            set
-            {
-                _moveHistoryVM = value;
-                OnPropertyChanged();
-            }
-        }
-
-        // Свойство для отображения проигравшего при мате
-        public Color? CheckmatedPlayer
-        {
-            get => _checkmatedPlayer;
-            set
-            {
-                _checkmatedPlayer = value;
-                OnPropertyChanged();
-            }
-        }
+        // УБИРАЕМ команды навигации из GameViewModel
+        // public RelayCommand NavigateToHistoryCommand { get; }
+        // public RelayCommand NavigateToProfileCommand { get; }
 
         // События для навигации
         public event Action? NavigateToHistoryRequested;
         public event Action? NavigateToProfileRequested;
 
-        // Конструктор
-        public GameViewModel(GameSessionService gameSessionService, IChessEngine chessEngine)
+        // ИЗМЕНЯЕМ конструктор - убираем MainViewModel
+        public GameViewModel(GameSessionService gameSessionService)
         {
             _gameSessionService = gameSessionService;
-            _chessEngine = chessEngine;
 
-            // Инициализация команд
             SelectPieceCommand = new RelayCommand<Position>(SelectPiece);
             MovePieceCommand = new RelayCommand<Position>(async (position) => await MovePiece(position));
-            ShowHistoryCommand = new RelayCommand(ShowHistory);
 
-            // Инициализируем историю ходов
-            MoveHistoryVM = new MoveHistoryViewModel(chessEngine, this);
+            // Убираем зависимости от MainViewModel
+            // NavigateToHistoryCommand = new RelayCommand(() => _mainViewModel.NavigateToHistoryCommand.Execute(null));
+            // NavigateToProfileCommand = new RelayCommand(() => _mainViewModel.NavigateToProfileCommand.Execute(null));
 
-            // Инициализация игры
             _gameSessionService.InitializeGame();
             _currentBoard = _gameSessionService.CurrentBoard;
             InitializeBoard();
-        }
-
-        // Метод для обновления доски
-        public void RefreshBoard()
-        {
-            CurrentBoard = _chessEngine.CurrentBoard;
-            CurrentPlayer = _chessEngine.CurrentPlayer;
-            GameState = _chessEngine.GameState;
-
-            UpdateCheckmatedPlayer();
-            InitializeBoard();
-            UpdateStatusMessage();
-        }
-
-        private void UpdateCheckmatedPlayer()
-        {
-            if (GameState == GameState.Checkmate)
-            {
-                CheckmatedPlayer = CurrentPlayer; // Тот, кто под матом (проигравший)
-            }
-            else
-            {
-                CheckmatedPlayer = null;
-            }
-        }
-
-        private void ShowHistory()
-        {
-            var historyWindow = new Views.UserControls.MoveHistoryPanel(MoveHistoryVM);
-            historyWindow.Owner = Application.Current.MainWindow;
-            historyWindow.Show();
         }
 
         private void InitializeBoard()
@@ -3868,7 +3683,7 @@ namespace SmartChess.ViewModels
             }
         }
 
-        public Color CurrentPlayer
+        public Models.Chess.Enums.Color CurrentPlayer
         {
             get => _currentPlayer;
             set
@@ -3878,7 +3693,7 @@ namespace SmartChess.ViewModels
             }
         }
 
-        public GameState GameState
+        public Models.Chess.Enums.GameState GameState
         {
             get => _gameState;
             set
@@ -3985,7 +3800,7 @@ namespace SmartChess.ViewModels
             // Проверяем, не пешка ли дошла до последней горизонтали
             if (piece?.Type == PieceType.Pawn)
             {
-                int promoRank = piece.Color == Color.White ? 7 : 0;
+                int promoRank = piece.Color == Models.Chess.Enums.Color.White ? 7 : 0;
                 if (targetPosition.Y == promoRank)
                 {
                     System.Diagnostics.Trace.WriteLine($"=== PAWN PROMOTION REQUIRED: {piece.Color} pawn at {targetPosition} ===");
@@ -4019,14 +3834,16 @@ namespace SmartChess.ViewModels
 
             if (success)
             {
-                RefreshBoard();
-                MoveHistoryVM.RefreshMoves(); // Обновляем историю
+                CurrentBoard = _gameSessionService.CurrentBoard;
+                CurrentPlayer = _gameSessionService.CurrentPlayer;
+                GameState = _gameSessionService.GameState;
+                InitializeBoard();
             }
 
             return success;
         }
 
-        private void ShowPromotionWindow(Color color, Position position)
+        private void ShowPromotionWindow(Models.Chess.Enums.Color color, Position position)
         {
             System.Diagnostics.Trace.WriteLine($"=== SHOWING PROMOTION WINDOW at {position} for {color} ===");
 
@@ -4046,7 +3863,7 @@ namespace SmartChess.ViewModels
 
             // Создаем компонент выбора фигуры
             var promotionControl = new Views.Components.PromotionPopup();
-            string suffix = color == Color.White ? "_W.png" : "_B.png";
+            string suffix = color == Models.Chess.Enums.Color.White ? "_W.png" : "_B.png";
 
             promotionControl.QueenImage = $"/Resources/Images/Queen{suffix}";
             promotionControl.RookImage = $"/Resources/Images/Rook{suffix}";
@@ -4100,17 +3917,14 @@ namespace SmartChess.ViewModels
             _currentBoard[_pendingPromotionPosition.Value] = newPiece;
 
             // Обновляем состояние игры
-            GameState = _currentBoard.IsCheckmate(CurrentPlayer) ? GameState.Checkmate :
-                        _currentBoard.IsStalemate(CurrentPlayer) ? GameState.Stalemate :
-                        _currentBoard.IsInCheck(CurrentPlayer) ? GameState.Check :
-                        GameState.InProgress;
+            GameState = _currentBoard.IsCheckmate(CurrentPlayer) ? Models.Chess.Enums.GameState.Checkmate :
+                        _currentBoard.IsStalemate(CurrentPlayer) ? Models.Chess.Enums.GameState.Stalemate :
+                        _currentBoard.IsInCheck(CurrentPlayer) ? Models.Chess.Enums.GameState.Check :
+                        Models.Chess.Enums.GameState.InProgress;
 
             // Обновляем View
             InitializeBoard();
             UpdateStatusMessage();
-
-            // Обновляем историю
-            MoveHistoryVM.RefreshMoves();
 
             System.Diagnostics.Trace.WriteLine("=== PROMOTION COMPLETED SUCCESSFULLY ===");
 
@@ -4122,21 +3936,18 @@ namespace SmartChess.ViewModels
 
         private void UpdateStatusMessage()
         {
-            CheckmatedPlayer = null; // Сбрасываем
-
             switch (GameState)
             {
-                case GameState.Check:
+                case Models.Chess.Enums.GameState.Check:
                     StatusMessage = $"Шах! Ход {_currentPlayer} игрока.";
                     break;
-                case GameState.Checkmate:
-                    CheckmatedPlayer = _currentPlayer; // Тот, кто под матом (проигравший)
-                    StatusMessage = $"Мат! Победил {(_currentPlayer == Color.White ? "чёрный" : "белый")} игрок.";
+                case Models.Chess.Enums.GameState.Checkmate:
+                    StatusMessage = $"Мат! Победил {(_currentPlayer == Models.Chess.Enums.Color.White ? "черный" : "белый")} игрок.";
                     break;
-                case GameState.Stalemate:
+                case Models.Chess.Enums.GameState.Stalemate:
                     StatusMessage = "Пат! Ничья.";
                     break;
-                case GameState.Draw:
+                case Models.Chess.Enums.GameState.Draw:
                     StatusMessage = "Ничья.";
                     break;
                 default:
@@ -4162,41 +3973,31 @@ namespace SmartChess.ViewModels
 <a id='historyviewmodelcs'></a>
 
 ```csharp
-﻿using SmartChess.Commands;
+﻿// FILE 50: HistoryViewModel.cs - ПОЛНЫЙ КОД
+using SmartChess.Commands;
 using SmartChess.Models.Entities;
 using SmartChess.Services;
-using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 
 namespace SmartChess.ViewModels
 {
-    public class HistoryViewModel : INotifyPropertyChanged
+    public class HistoryViewModel : INotifyPropertyChanged, ILoadableViewModel
     {
         private readonly DatabaseService _databaseService;
         private ObservableCollection<Game> _games = new ObservableCollection<Game>();
+        private bool _isLoading;
+        private User? _currentUser;
+        private string _statusMessage = "";
 
-        //public HistoryViewModel()
-        //{
-        //    _databaseService = new DatabaseService(new Data.AppDbContext(), new Data.Repository.UserRepository(new Data.AppDbContext()), new Data.Repository.GameRepository(new Data.AppDbContext()), new Data.Repository.MoveRepository(new Data.AppDbContext()));
-        //}
         public HistoryViewModel(DatabaseService databaseService)
         {
             _databaseService = databaseService;
-            LoadGamesCommand = new RelayCommand(async () => await LoadGamesAsync()); // ← исправлено
+            LoadGamesCommand = new RelayCommand(async () => await LoadGamesForCurrentUserAsync());
         }
 
-
-        //public ObservableCollection<Game> Games
-        //{
-        //    get => _games;
-        //    set
-        //    {
-        //        _games = value;
-        //        OnPropertyChanged(nameof(Games));
-        //    }
-        //}
         public ObservableCollection<Game> Games
         {
             get => _games;
@@ -4207,21 +4008,81 @@ namespace SmartChess.ViewModels
             }
         }
 
+        public bool IsLoading
+        {
+            get => _isLoading;
+            set
+            {
+                _isLoading = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ShowLoading));
+                OnPropertyChanged(nameof(ShowContent));
+            }
+        }
+
+        public string StatusMessage
+        {
+            get => _statusMessage;
+            set
+            {
+                _statusMessage = value;
+                OnPropertyChanged();
+            }
+        }
+
+        public bool ShowLoading => IsLoading;
+        public bool ShowContent => !IsLoading;
+        public bool HasGames => Games.Count > 0;
+        public bool NoGames => !HasGames && !IsLoading;
+
         public RelayCommand LoadGamesCommand { get; }
 
-        private async Task LoadGamesAsync() // ← ДОБАВЬ private
+        public async Task LoadAsync(User? user)
         {
-            // Загружаем игры текущего пользователя (нужно передать userId)
-            var games = await _databaseService.GetGamesByUserIdAsync(1); // Пока заглушка
-            Games = new ObservableCollection<Game>(games);
+            _currentUser = user;
+            await LoadGamesForCurrentUserAsync();
+        }
+
+        private async Task LoadGamesForCurrentUserAsync()
+        {
+            if (_currentUser == null)
+            {
+                Games.Clear();
+                StatusMessage = "Войдите в систему для просмотра истории игр";
+                return;
+            }
+
+            IsLoading = true;
+            StatusMessage = "Загрузка истории игр...";
+
+            try
+            {
+                var games = await _databaseService.GetGamesByUserIdAsync(_currentUser.Id);
+                Games = new ObservableCollection<Game>(games);
+
+                StatusMessage = games.Count > 0
+                    ? $"Загружено {games.Count} игр"
+                    : "Игр не найдено";
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = $"Ошибка загрузки: {ex.Message}";
+                Games.Clear();
+            }
+            finally
+            {
+                IsLoading = false;
+            }
+        }
+
+        // Метод для обновления списка игр после завершения новой игры
+        public async Task RefreshGamesAsync()
+        {
+            await LoadGamesForCurrentUserAsync();
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
-        //protected virtual void OnPropertyChanged(string propertyName = null)
-        //{
-        //    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
-        //}
         protected virtual void OnPropertyChanged([CallerMemberName] string? propertyName = null)
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
@@ -4232,17 +4093,38 @@ namespace SmartChess.ViewModels
 
 ---
 
-## FILE 51: MainViewModel.cs
+## FILE 51: ILoadableViewModel.cs
+
+<a id='iloadableviewmodelcs'></a>
+
+```csharp
+﻿// ViewModels/ILoadableViewModel.cs
+using SmartChess.Models.Entities;
+using System.Threading.Tasks;
+
+namespace SmartChess.ViewModels
+{
+    public interface ILoadableViewModel
+    {
+        Task LoadAsync(User? user);
+    }
+}
+```
+
+---
+
+## FILE 52: MainViewModel.cs
 
 <a id='mainviewmodelcs'></a>
 
 ```csharp
-﻿// ViewModels/MainViewModel.cs
+﻿// FILE 51: MainViewModel.cs - ПОЛНЫЙ КОД
 using SmartChess.Commands;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using SmartChess.Models.Entities;
-using SmartChess.Views.UserControls;
+using System.Threading.Tasks;
+using System.Windows;
 
 namespace SmartChess.ViewModels
 {
@@ -4250,36 +4132,111 @@ namespace SmartChess.ViewModels
     {
         private object _currentView;
         private User? _currentUser;
+        private string _statusMessage = "";
 
-        // Изменён конструктор - принимает все VM
-        public MainViewModel(AuthViewModel authViewModel, GameViewModel gameViewModel, HistoryViewModel historyViewModel, ProfileViewModel profileViewModel)
+        public MainViewModel(
+            AuthViewModel authViewModel,
+            GameViewModel gameViewModel,
+            HistoryViewModel historyViewModel,
+            ProfileViewModel profileViewModel)
         {
             AuthViewModel = authViewModel;
             GameViewModel = gameViewModel;
             HistoryViewModel = historyViewModel;
             ProfileViewModel = profileViewModel;
 
-            NavigateToGameCommand = new RelayCommand(() => CurrentView = GameViewModel);
-            NavigateToHistoryCommand = new RelayCommand(() => CurrentView = HistoryViewModel);
-            NavigateToProfileCommand = new RelayCommand(() => CurrentView = ProfileViewModel);
-            NavigateToAuthCommand = new RelayCommand(() => CurrentView = AuthViewModel);
+            // Команды навигации
+            NavigateToGameCommand = new RelayCommand(async () =>
+            {
+                CurrentView = GameViewModel;
+                await TryLoadCurrentViewAsync();
+            });
 
-            // Подписываем GameViewModel на навигацию через события
-            GameViewModel.NavigateToHistoryRequested += () => CurrentView = HistoryViewModel;
-            GameViewModel.NavigateToProfileRequested += () => CurrentView = ProfileViewModel;
+            NavigateToHistoryCommand = new RelayCommand(async () =>
+            {
+                CurrentView = HistoryViewModel;
+                await TryLoadCurrentViewAsync();
+            });
+
+            NavigateToProfileCommand = new RelayCommand(async () =>
+            {
+                CurrentView = ProfileViewModel;
+                await TryLoadCurrentViewAsync();
+            });
+
+            NavigateToAuthCommand = new RelayCommand(() =>
+            {
+                CurrentView = AuthViewModel;
+                AuthViewModel.IsRegisterMode = false;
+                AuthViewModel.Login = "";
+                AuthViewModel.Password = "";
+                AuthViewModel.ConfirmPassword = "";
+                AuthViewModel.Message = "";
+            });
+
+            LogoutCommand = new RelayCommand(Logout);
 
             // Подписываемся на события из AuthViewModel
             AuthViewModel.LoginSuccess += OnAuthLoginSuccess;
             AuthViewModel.RegistrationSuccess += OnAuthRegistrationSuccess;
 
+            // Подписываемся на события из GameViewModel
+            GameViewModel.NavigateToHistoryRequested += async () =>
+            {
+                CurrentView = HistoryViewModel;
+                await TryLoadCurrentViewAsync();
+            };
+
+            GameViewModel.NavigateToProfileRequested += async () =>
+            {
+                CurrentView = ProfileViewModel;
+                await TryLoadCurrentViewAsync();
+            };
+
             // Начинаем с экрана авторизации
             CurrentView = AuthViewModel;
         }
+
+        private async Task TryLoadCurrentViewAsync()
+        {
+            if (CurrentView is ILoadableViewModel loadableViewModel)
+            {
+                await loadableViewModel.LoadAsync(CurrentUser);
+            }
+        }
+
+        private async void OnAuthLoginSuccess(User user)
+        {
+            CurrentUser = user;
+            StatusMessage = $"Добро пожаловать, {user.Login}!";
+
+            // Переходим к игре и загружаем данные
+            CurrentView = GameViewModel;
+            await TryLoadCurrentViewAsync();
+        }
+
+        private void OnAuthRegistrationSuccess()
+        {
+            StatusMessage = "Регистрация успешна! Теперь войдите в систему.";
+            AuthViewModel.Message = StatusMessage;
+            AuthViewModel.IsRegisterMode = false;
+        }
+
+        private void Logout()
+        {
+            CurrentUser = null;
+            StatusMessage = "Вы вышли из системы.";
+            NavigateToAuthCommand.Execute(null);
+        }
+
+        // Команды
         public RelayCommand NavigateToGameCommand { get; }
         public RelayCommand NavigateToHistoryCommand { get; }
         public RelayCommand NavigateToProfileCommand { get; }
         public RelayCommand NavigateToAuthCommand { get; }
+        public RelayCommand LogoutCommand { get; }
 
+        // Свойства
         public AuthViewModel AuthViewModel { get; }
         public GameViewModel GameViewModel { get; }
         public HistoryViewModel HistoryViewModel { get; }
@@ -4291,7 +4248,7 @@ namespace SmartChess.ViewModels
             set
             {
                 _currentView = value;
-                OnPropertyChanged(nameof(CurrentView));
+                OnPropertyChanged();
             }
         }
 
@@ -4301,257 +4258,24 @@ namespace SmartChess.ViewModels
             set
             {
                 _currentUser = value;
-                OnPropertyChanged(nameof(CurrentUser));
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(CurrentUserName));
+                OnPropertyChanged(nameof(IsAuthenticated));
             }
         }
 
-        // Обработчики событий от AuthViewModel
-        private void OnAuthLoginSuccess(User user)
+        public string StatusMessage
         {
-            CurrentUser = user;
-            CurrentView = GameViewModel; // Переход к экрану игры
-        }
-
-        private void OnAuthRegistrationSuccess()
-        {
-            // Можно просто обновить сообщение в AuthViewModel или перейти к Login
-            // AuthViewModel.Message = "Регистрация успешна! Теперь войдите.";
-            // Или сразу переключить режим
-            AuthViewModel.IsRegisterMode = false; // Переключаем на экран входа
-        }
-
-        public event PropertyChangedEventHandler? PropertyChanged;
-
-        protected virtual void OnPropertyChanged([CallerMemberName] string? propertyName = null)
-        {
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
-        }
-
-        // Методы для навигации (если нужно вызывать из других VM или Views)
-        //public void NavigateToAuth() => CurrentView = AuthViewModel;
-        //public void NavigateToGame() => CurrentView = GameViewModel;
-        //public void NavigateToHistory() => CurrentView = HistoryViewModel;
-        //public void NavigateToProfile() => CurrentView = ProfileViewModel;
-    }
-}
-```
-
----
-
-## FILE 52: MoveHistoryItem.cs
-
-<a id='movehistoryitemcs'></a>
-
-```csharp
-﻿// Models/Chess/MoveHistoryItem.cs
-using SmartChess.Models.Chess.Enums;
-
-namespace SmartChess.Models.Chess
-{
-    public class MoveHistoryItem
-    {
-        public int MoveNumber { get; set; }
-        public Position From { get; set; }
-        public Position To { get; set; }
-        public ChessPiece? Piece { get; set; }
-        public ChessPiece? CapturedPiece { get; set; }
-        public PieceType? PromotionType { get; set; }
-        public bool IsCastling { get; set; }
-        public bool IsPromotion { get; set; }
-        public bool IsCheck { get; set; }
-        public bool IsCheckmate { get; set; }
-        public Color PlayerColor { get; set; }
-
-        public string Notation => GetNotation();
-
-        private string GetNotation()
-        {
-            string pieceSymbol = GetPieceSymbol();
-            string capture = CapturedPiece != null ? "x" : "";
-            string check = IsCheck ? "+" : "";
-            string checkmate = IsCheckmate ? "#" : "";
-            string promotion = IsPromotion && PromotionType.HasValue ?
-                $"={GetPromotionSymbol(PromotionType.Value)}" : "";
-
-            return $"{MoveNumber}. {pieceSymbol}{From}{capture}{To}{promotion}{check}{checkmate}";
-        }
-
-        private string GetPieceSymbol()
-        {
-            if (Piece == null) return "";
-
-            return Piece.Type switch
-            {
-                PieceType.King => "K",
-                PieceType.Queen => "Q",
-                PieceType.Rook => "R",
-                PieceType.Bishop => "B",
-                PieceType.Knight => "N",
-                _ => "" // Пешка без символа
-            };
-        }
-
-        private string GetPromotionSymbol(PieceType type)
-        {
-            return type switch
-            {
-                PieceType.Queen => "Q",
-                PieceType.Rook => "R",
-                PieceType.Bishop => "B",
-                PieceType.Knight => "N",
-                _ => ""
-            };
-        }
-    }
-}
-```
-
----
-
-## FILE 53: MoveHistoryViewModel.cs
-
-<a id='movehistoryviewmodelcs'></a>
-
-```csharp
-﻿// ViewModels/MoveHistoryViewModel.cs
-using SmartChess.Commands;
-using SmartChess.Models.Chess;
-using SmartChess.Services;
-using System.Collections.ObjectModel;
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
-using System.Windows.Input;
-
-namespace SmartChess.ViewModels
-{
-    public class MoveHistoryViewModel : INotifyPropertyChanged
-    {
-        private readonly IChessEngine _chessEngine;
-        private readonly GameViewModel _gameViewModel;
-
-        private ObservableCollection<MoveHistoryItem> _moves = new ObservableCollection<MoveHistoryItem>();
-        private int _selectedMoveIndex = -1;
-
-        public MoveHistoryViewModel(IChessEngine chessEngine, GameViewModel gameViewModel)
-        {
-            _chessEngine = chessEngine;
-            _gameViewModel = gameViewModel;
-
-            InitializeCommands();
-            RefreshMoves();
-        }
-
-        public ObservableCollection<MoveHistoryItem> Moves
-        {
-            get => _moves;
+            get => _statusMessage;
             set
             {
-                _moves = value;
+                _statusMessage = value;
                 OnPropertyChanged();
             }
         }
 
-        public int SelectedMoveIndex
-        {
-            get => _selectedMoveIndex;
-            set
-            {
-                if (value == _selectedMoveIndex) return;
-
-                _selectedMoveIndex = value;
-                OnPropertyChanged();
-
-                // Переходим к выбранному ходу
-                if (value >= -1 && value < _chessEngine.MoveHistory.Count)
-                {
-                    _chessEngine.GoToMove(value).ContinueWith(t =>
-                    {
-                        if (t.Result)
-                        {
-                            _gameViewModel.RefreshBoard();
-                            System.Windows.Input.CommandManager.InvalidateRequerySuggested();
-                        }
-                    });
-                }
-            }
-        }
-
-        public string PositionInfo =>
-            $"Ход {_chessEngine.CurrentHistoryIndex + 1} из {_chessEngine.MoveHistory.Count}";
-
-        public ICommand UndoCommand { get; private set; }
-        public ICommand RedoCommand { get; private set; }
-        public ICommand GoToStartCommand { get; private set; }
-        public ICommand GoToEndCommand { get; private set; }
-        public ICommand RefreshCommand { get; private set; }
-
-        private void InitializeCommands()
-        {
-            UndoCommand = new RelayCommand(
-                async () => await ExecuteUndo(),
-                () => _chessEngine.CanUndo
-            );
-
-            RedoCommand = new RelayCommand(
-                async () => await ExecuteRedo(),
-                () => _chessEngine.CanRedo
-            );
-
-            GoToStartCommand = new RelayCommand(
-                async () => await ExecuteGoToStart(),
-                () => _chessEngine.CurrentHistoryIndex >= 0
-            );
-
-            GoToEndCommand = new RelayCommand(
-                async () => await ExecuteGoToEnd(),
-                () => _chessEngine.CanRedo
-            );
-
-            RefreshCommand = new RelayCommand(RefreshMoves);
-        }
-
-        private async Task ExecuteUndo()
-        {
-            if (await _chessEngine.UndoMove())
-            {
-                RefreshMoves();
-                _gameViewModel.RefreshBoard();
-            }
-        }
-
-        private async Task ExecuteRedo()
-        {
-            if (await _chessEngine.RedoMove())
-            {
-                RefreshMoves();
-                _gameViewModel.RefreshBoard();
-            }
-        }
-
-        private async Task ExecuteGoToStart()
-        {
-            if (await _chessEngine.GoToStart())
-            {
-                RefreshMoves();
-                _gameViewModel.RefreshBoard();
-            }
-        }
-
-        private async Task ExecuteGoToEnd()
-        {
-            if (await _chessEngine.GoToEnd())
-            {
-                RefreshMoves();
-                _gameViewModel.RefreshBoard();
-            }
-        }
-
-        public void RefreshMoves()
-        {
-            Moves = new ObservableCollection<MoveHistoryItem>(_chessEngine.MoveHistory);
-            SelectedMoveIndex = _chessEngine.CurrentHistoryIndex;
-            OnPropertyChanged(nameof(PositionInfo));
-        }
+        public string? CurrentUserName => CurrentUser?.Login;
+        public bool IsAuthenticated => CurrentUser != null;
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -4565,44 +4289,37 @@ namespace SmartChess.ViewModels
 
 ---
 
-## FILE 54: ProfileViewModel.cs
+## FILE 53: ProfileViewModel.cs
 
 <a id='profileviewmodelcs'></a>
 
 ```csharp
-﻿using SmartChess.Commands;
+﻿// FILE 52: ProfileViewModel.cs - ПОЛНЫЙ КОД
+using SmartChess.Commands;
 using SmartChess.Models.Entities;
 using SmartChess.Services;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 
 namespace SmartChess.ViewModels
 {
-    public class ProfileViewModel : INotifyPropertyChanged
+    public class ProfileViewModel : INotifyPropertyChanged, ILoadableViewModel
     {
         private readonly DatabaseService _databaseService;
         private User? _user;
+        private bool _isLoading;
+        private User? _currentUser;
+        private string _statusMessage = "";
 
-        //public ProfileViewModel(DatabaseService databaseService) // Принимаем только DatabaseService
-        //{
-        //    _databaseService = databaseService;
-        //}
         public ProfileViewModel(DatabaseService databaseService)
         {
             _databaseService = databaseService;
-            LoadProfileCommand = new RelayCommand(async () => await LoadProfileAsync()); 
+            RefreshProfileCommand = new RelayCommand(async () => await LoadProfileForCurrentUserAsync());
         }
 
+        // FILE 52: ProfileViewModel.cs - исправленный сеттер свойства User
 
-        //public User? User
-        //{
-        //    get => _user;
-        //    set
-        //    {
-        //        _user = value;
-        //        OnPropertyChanged(nameof(User));
-        //    }
-        //}
         public User? User
         {
             get => _user;
@@ -4610,22 +4327,100 @@ namespace SmartChess.ViewModels
             {
                 _user = value;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(GamesCount));
+                OnPropertyChanged(nameof(AccountAge));
+                OnPropertyChanged(nameof(LastLoginFormatted));
+                // ИСПРАВЛЕНО: удалили строку с ShowProfileData
+                // Вместо этого добавляем уведомления для ShowContent и ShowNoData
+                OnPropertyChanged(nameof(ShowContent));
+                OnPropertyChanged(nameof(ShowNoData));
             }
         }
 
-        // МЕТОД LoadProfileCommand ТЕПЕРЬ ПРИНИМАЕТ ПАРАМЕТР - ID ПОЛЬЗОВАТЕЛЯ
-        //public async void LoadProfileCommand(int userId)
-        //{
-        //    // Загружаем пользователя по переданному ID
-        //    User = await _databaseService.GetUserByIdAsync(userId);
-        //}
-        public RelayCommand LoadProfileCommand { get; } 
-
-        private async Task LoadProfileAsync() 
+        public bool IsLoading
         {
-            // Загружаем профиль текущего пользователя
-            User = await _databaseService.GetUserByIdAsync(1); // Пока заглушка
+            get => _isLoading;
+            set
+            {
+                _isLoading = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ShowLoading));
+                OnPropertyChanged(nameof(ShowContent));
+            }
         }
+
+        public string StatusMessage
+        {
+            get => _statusMessage;
+            set
+            {
+                _statusMessage = value;
+                OnPropertyChanged();
+            }
+        }
+
+        public int GamesCount => User?.Games?.Count ?? 0;
+
+        public string AccountAge => User?.CreatedAt.ToString("dd.MM.yyyy") ?? "Неизвестно";
+
+        public string LastLoginFormatted => User?.LastLogin?.ToString("dd.MM.yyyy HH:mm") ?? "Никогда";
+
+        public bool ShowLoading => IsLoading;
+        public bool ShowContent => !IsLoading && User != null;
+        public bool ShowNoData => !IsLoading && User == null;
+
+        public RelayCommand RefreshProfileCommand { get; }
+
+        public async Task LoadAsync(User? user)
+        {
+            _currentUser = user;
+            await LoadProfileForCurrentUserAsync();
+        }
+
+        private async Task LoadProfileForCurrentUserAsync()
+        {
+            if (_currentUser == null)
+            {
+                User = null;
+                StatusMessage = "Войдите в систему для просмотра профиля";
+                return;
+            }
+
+            IsLoading = true;
+            StatusMessage = "Загрузка профиля...";
+
+            try
+            {
+                // Загружаем свежие данные пользователя из базы
+                var freshUser = await _databaseService.GetUserByIdAsync(_currentUser.Id);
+                if (freshUser != null)
+                {
+                    User = freshUser;
+                    StatusMessage = "Профиль загружен";
+                }
+                else
+                {
+                    User = null;
+                    StatusMessage = "Пользователь не найден";
+                }
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = $"Ошибка загрузки: {ex.Message}";
+                User = null;
+            }
+            finally
+            {
+                IsLoading = false;
+            }
+        }
+
+        // Метод для обновления профиля после завершения игры
+        public async Task RefreshProfileAsync()
+        {
+            await LoadProfileForCurrentUserAsync();
+        }
+
         public event PropertyChangedEventHandler? PropertyChanged;
 
         protected virtual void OnPropertyChanged([CallerMemberName] string? propertyName = null)
@@ -4638,7 +4433,7 @@ namespace SmartChess.ViewModels
 
 ---
 
-## FILE 55: ChessSquare.xaml
+## FILE 54: ChessSquare.xaml
 
 <a id='chesssquarexaml'></a>
 
@@ -4675,7 +4470,7 @@ namespace SmartChess.ViewModels
 
 ---
 
-## FILE 56: ChessSquare.xaml.cs
+## FILE 55: ChessSquare.xaml.cs
 
 <a id='chesssquarexamlcs'></a>
 
@@ -4738,7 +4533,7 @@ namespace SmartChess.Views.Components
 
 ---
 
-## FILE 57: PieceVisual.xaml
+## FILE 56: PieceVisual.xaml
 
 <a id='piecevisualxaml'></a>
 
@@ -4758,7 +4553,7 @@ namespace SmartChess.Views.Components
 
 ---
 
-## FILE 58: PieceVisual.xaml.cs
+## FILE 57: PieceVisual.xaml.cs
 
 <a id='piecevisualxamlcs'></a>
 
@@ -4789,7 +4584,7 @@ namespace SmartChess.Views.Components
 
 ---
 
-## FILE 59: PromotionPopup.xaml
+## FILE 58: PromotionPopup.xaml
 
 <a id='promotionpopupxaml'></a>
 
@@ -4859,7 +4654,7 @@ namespace SmartChess.Views.Components
 
 ---
 
-## FILE 60: PromotionPopup.xaml.cs
+## FILE 59: PromotionPopup.xaml.cs
 
 <a id='promotionpopupxamlcs'></a>
 
@@ -4942,279 +4737,13 @@ namespace SmartChess.Views.Components
 
 ---
 
-## FILE 61: StatusPanel.xaml
-
-<a id='statuspanelxaml'></a>
-
-```xml
-﻿<!-- Views/Components/StatusPanel.xaml -->
-<UserControl x:Class="SmartChess.Views.Components.StatusPanel"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             mc:Ignorable="d"
-             d:DesignHeight="100" d:DesignWidth="450">
-
-    <UserControl.Resources>
-        <Style x:Key="PlayerTextStyle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="16"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="Margin" Value="5,0"/>
-        </Style>
-
-        <Style x:Key="IconStyle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="24"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="Margin" Value="5,0"/>
-        </Style>
-    </UserControl.Resources>
-
-    <Border x:Name="MainBorder" CornerRadius="12" Padding="20" Background="#2196F3">
-        <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
-
-            <!-- Основной статус -->
-            <TextBlock Grid.Row="0" x:Name="MainStatus" 
-                      FontSize="22" FontWeight="Bold"
-                      Foreground="White" TextAlignment="Center"
-                      Margin="0,0,0,10"/>
-
-            <!-- Панель игроков -->
-            <Grid Grid.RowSpan="2">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-
-                <!-- Белые -->
-                <TextBlock Grid.Column="0" x:Name="WhiteIcon" Style="{StaticResource IconStyle}"/>
-                <TextBlock Grid.Column="1" x:Name="WhiteStatus" Style="{StaticResource PlayerTextStyle}"/>
-
-                <!-- Разделитель -->
-                <TextBlock Grid.Column="2" Text="⚔" Style="{StaticResource IconStyle}"
-                          Foreground="#FFD600"/>
-
-                <!-- Черные -->
-                <TextBlock Grid.Column="3" x:Name="BlackStatus" Style="{StaticResource PlayerTextStyle}"
-                          HorizontalAlignment="Right"/>
-                <TextBlock Grid.Column="4" x:Name="BlackIcon" Style="{StaticResource IconStyle}"/>
-            </Grid>
-        </Grid>
-    </Border>
-</UserControl>
-```
-
----
-
-## FILE 62: StatusPanel.xaml.cs
-
-<a id='statuspanelxamlcs'></a>
-
-```csharp
-﻿// Views/Components/StatusPanel.xaml.cs
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
-using System.Windows.Media.Animation;
-using System.Windows.Media.Effects;
-using SmartChess.Models.Chess.Enums;
-
-namespace SmartChess.Views.Components
-{
-    public partial class StatusPanel : UserControl
-    {
-        public static readonly DependencyProperty GameStateProperty =
-            DependencyProperty.Register("GameState", typeof(GameState), typeof(StatusPanel),
-                new PropertyMetadata(GameState.InProgress, OnGameStateChanged));
-
-        public static readonly DependencyProperty CurrentPlayerProperty =
-            DependencyProperty.Register("CurrentPlayer", typeof(Color), typeof(StatusPanel),
-                new PropertyMetadata(Color.White, OnGameStateChanged));
-
-        public static readonly DependencyProperty CheckmatedPlayerProperty =
-            DependencyProperty.Register("CheckmatedPlayer", typeof(Color?), typeof(StatusPanel),
-                new PropertyMetadata(null, OnGameStateChanged));
-
-        public GameState GameState
-        {
-            get => (GameState)GetValue(GameStateProperty);
-            set => SetValue(GameStateProperty, value);
-        }
-
-        public Color CurrentPlayer
-        {
-            get => (Color)GetValue(CurrentPlayerProperty);
-            set => SetValue(CurrentPlayerProperty, value);
-        }
-
-        public Color? CheckmatedPlayer
-        {
-            get => (Color?)GetValue(CheckmatedPlayerProperty);
-            set => SetValue(CheckmatedPlayerProperty, value);
-        }
-
-        public StatusPanel()
-        {
-            InitializeComponent();
-            UpdateDisplay();
-        }
-
-        private static void OnGameStateChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-        {
-            if (d is StatusPanel panel)
-            {
-                panel.UpdateDisplay();
-            }
-        }
-
-        private void UpdateDisplay()
-        {
-            string mainText = "";
-            string whiteText = "";
-            string blackText = "";
-            string whiteIcon = "";
-            string blackIcon = "";
-            SolidColorBrush backgroundColor = Brushes.Transparent;
-
-            switch (GameState)
-            {
-                case GameState.Check:
-                    mainText = "⚡ ШАХ!";
-                    backgroundColor = new SolidColorBrush(Color.FromRgb(255, 193, 7)); // Amber
-                    whiteText = CurrentPlayer == Color.White ? "БЕЛЫЕ ⚠" : "БЕЛЫЕ";
-                    blackText = CurrentPlayer == Color.Black ? "ЧЁРНЫЕ ⚠" : "ЧЁРНЫЕ";
-                    whiteIcon = CurrentPlayer == Color.White ? "⚔" : "♙";
-                    blackIcon = CurrentPlayer == Color.Black ? "⚔" : "♟";
-                    break;
-
-                case GameState.Checkmate:
-                    if (CheckmatedPlayer.HasValue)
-                    {
-                        if (CheckmatedPlayer == Color.White) // Белые проиграли
-                        {
-                            mainText = "🎯 МАТ! ЧЁРНЫЕ ПОБЕДИЛИ";
-                            backgroundColor = new SolidColorBrush(Color.FromRgb(76, 175, 80)); // Green
-                            whiteText = "☠ БЕЛЫЕ ПРОИГРАЛИ";
-                            blackText = "👑 ЧЁРНЫЕ ПОБЕДИЛИ";
-                            whiteIcon = "💀";
-                            blackIcon = "🏆";
-                        }
-                        else // Черные проиграли
-                        {
-                            mainText = "🎯 МАТ! БЕЛЫЕ ПОБЕДИЛИ";
-                            backgroundColor = new SolidColorBrush(Color.FromRgb(76, 175, 80)); // Green
-                            whiteText = "👑 БЕЛЫЕ ПОБЕДИЛИ";
-                            blackText = "☠ ЧЁРНЫЕ ПРОИГРАЛИ";
-                            whiteIcon = "🏆";
-                            blackIcon = "💀";
-                        }
-                        StartVictoryAnimation();
-                    }
-                    break;
-
-                case GameState.Stalemate:
-                    mainText = "🤝 ПАТ - НИЧЬЯ";
-                    backgroundColor = new SolidColorBrush(Color.FromRgb(158, 158, 158)); // Grey
-                    whiteText = "БЕЛЫЕ 🤝";
-                    blackText = "ЧЁРНЫЕ 🤝";
-                    whiteIcon = "½";
-                    blackIcon = "½";
-                    break;
-
-                case GameState.Draw:
-                    mainText = "🤝 НИЧЬЯ";
-                    backgroundColor = new SolidColorBrush(Color.FromRgb(158, 158, 158)); // Grey
-                    whiteText = "БЕЛЫЕ 🤝";
-                    blackText = "ЧЁРНЫЕ 🤝";
-                    whiteIcon = "½";
-                    blackIcon = "½";
-                    break;
-
-                default:
-                    if (CurrentPlayer == Color.White)
-                    {
-                        mainText = "⬤ ХОД БЕЛЫХ";
-                        backgroundColor = new SolidColorBrush(Color.FromRgb(33, 150, 243)); // Blue
-                        whiteText = "БЕЛЫЕ →";
-                        blackText = "ЧЁРНЫЕ";
-                        whiteIcon = "♙";
-                        blackIcon = "♟";
-                    }
-                    else
-                    {
-                        mainText = "⬤ ХОД ЧЁРНЫХ";
-                        backgroundColor = new SolidColorBrush(Color.FromRgb(33, 150, 243)); // Blue
-                        whiteText = "БЕЛЫЕ";
-                        blackText = "ЧЁРНЫЕ →";
-                        whiteIcon = "♙";
-                        blackIcon = "♟";
-                    }
-                    break;
-            }
-
-            // Применяем изменения
-            MainBorder.Background = backgroundColor;
-            MainStatus.Text = mainText;
-            WhiteStatus.Text = whiteText;
-            BlackStatus.Text = blackText;
-            WhiteIcon.Text = whiteIcon;
-            BlackIcon.Text = blackIcon;
-
-            // Добавляем тень для мата
-            if (GameState == GameState.Checkmate)
-            {
-                MainBorder.Effect = new DropShadowEffect
-                {
-                    Color = Colors.Gold,
-                    BlurRadius = 20,
-                    ShadowDepth = 0,
-                    Opacity = 0.8
-                };
-            }
-            else
-            {
-                MainBorder.Effect = null;
-            }
-        }
-
-        private void StartVictoryAnimation()
-        {
-            // Анимация пульсации для победы
-            var animation = new DoubleAnimation
-            {
-                From = 1.0,
-                To = 1.1,
-                Duration = TimeSpan.FromSeconds(0.5),
-                AutoReverse = true,
-                RepeatBehavior = RepeatBehavior.Forever
-            };
-
-            MainBorder.RenderTransform = new ScaleTransform();
-            MainBorder.RenderTransform.BeginAnimation(ScaleTransform.ScaleXProperty, animation);
-            MainBorder.RenderTransform.BeginAnimation(ScaleTransform.ScaleYProperty, animation);
-        }
-    }
-}
-```
-
----
-
-## FILE 63: MainWindow.xaml
+## FILE 60: MainWindow.xaml
 
 <a id='mainwindowxaml'></a>
 
 ```xml
-﻿<Window x:Class="SmartChess.Views.MainWindow"
+﻿<!-- FILE 59: MainWindow.xaml - ПОЛНЫЙ КОД -->
+<Window x:Class="SmartChess.Views.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -5222,60 +4751,150 @@ namespace SmartChess.Views.Components
         xmlns:local="clr-namespace:SmartChess.Views"
         xmlns:vm="clr-namespace:SmartChess.ViewModels"
         xmlns:uc="clr-namespace:SmartChess.Views.UserControls"
+        xmlns:converters="clr-namespace:SmartChess.Resources.Converters"
         mc:Ignorable="d"
-        Title="SmartChess" Height="600" Width="800">
+        Title="SmartChess"
+        Height="750" Width="1000"
+        MinHeight="600" MinWidth="800"
+        WindowStartupLocation="CenterScreen">
 
     <Window.Resources>
-        <!-- DataTemplate для AuthViewModel -->
+        <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+        <converters:BoolToVisibilityInvertedConverter x:Key="BoolToVisibilityInvertedConverter" />
+
+        <!-- Стили -->
+        <Style x:Key="NavButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="15,8"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}"
+                                CornerRadius="4">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="#45A049"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- DataTemplate для ViewModels -->
         <DataTemplate DataType="{x:Type vm:AuthViewModel}">
             <uc:LoginView />
         </DataTemplate>
-        <!-- DataTemplate для GameViewModel -->
+
         <DataTemplate DataType="{x:Type vm:GameViewModel}">
             <uc:ChessBoardView />
         </DataTemplate>
-        <!-- DataTemplate для HistoryViewModel -->
+
         <DataTemplate DataType="{x:Type vm:HistoryViewModel}">
             <uc:GameHistoryView />
         </DataTemplate>
-        <!-- DataTemplate для ProfileViewModel -->
+
         <DataTemplate DataType="{x:Type vm:ProfileViewModel}">
             <uc:UserProfileView />
         </DataTemplate>
     </Window.Resources>
 
     <Grid>
-        
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <!-- Панель навигации -->
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
-            <!-- Контент -->
         </Grid.RowDefinitions>
 
-        <!-- Панель навигации -->
-        <StackPanel Grid.Row="0" Orientation="Horizontal" Background="LightGray">
-            <Button Content="Игра" Command="{Binding NavigateToGameCommand}" Margin="5" Padding="10,5"/>
-            <Button Content="История" Command="{Binding NavigateToHistoryCommand}" Margin="5" Padding="10,5"/>
-            <Button Content="Профиль" Command="{Binding NavigateToProfileCommand}" Margin="5" Padding="10,5"/>
-            <Button Content="Выход" Command="{Binding NavigateToAuthCommand}" Margin="5" Padding="10,5"/>
-            <Button Content="📜 История ходов" 
-        Command="{Binding ShowHistoryCommand}" 
-        Margin="5" 
-        Padding="10,5"
-        HorizontalAlignment="Right"
-        VerticalAlignment="Top"/>
-        </StackPanel>
+        <!-- Заголовок приложения -->
+        <Border Grid.Row="0" Background="#4CAF50" Padding="10">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="♔ SmartChess" 
+                           Foreground="White" FontSize="24" FontWeight="Bold"
+                           VerticalAlignment="Center"/>
 
-        <!-- Контент (шахматы, история, профиль) -->
-        <ContentControl Grid.Row="1" Content="{Binding CurrentView}"/>
+                <TextBlock Text="{Binding CurrentUserName, StringFormat=' - {0}'}"
+                           Foreground="White" FontSize="18" FontWeight="Medium"
+                           VerticalAlignment="Center" Margin="10,0,0,0"
+                           Visibility="{Binding IsAuthenticated, Converter={StaticResource BoolToVisibilityConverter}}"/>
+
+                <TextBlock Text=" - Шахматный тренажер"
+                           Foreground="White" FontSize="14"
+                           VerticalAlignment="Center" Margin="5,0,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Панель навигации (только для авторизованных) -->
+        <Border Grid.Row="1" Background="#333333" 
+                Visibility="{Binding IsAuthenticated, Converter={StaticResource BoolToVisibilityConverter}}"
+                Padding="10,5">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                <Button Content="🎮 Новая игра" 
+                        Command="{Binding NavigateToGameCommand}" 
+                        Style="{StaticResource NavButtonStyle}"
+                        ToolTip="Начать новую шахматную партию"/>
+
+                <Separator Width="1" Background="#666" Margin="5,0" Height="20"/>
+
+                <Button Content="📜 История игр" 
+                        Command="{Binding NavigateToHistoryCommand}" 
+                        Style="{StaticResource NavButtonStyle}"
+                        ToolTip="Просмотр истории сыгранных партий"/>
+
+                <Separator Width="1" Background="#666" Margin="5,0" Height="20"/>
+
+                <Button Content="👤 Профиль" 
+                        Command="{Binding NavigateToProfileCommand}" 
+                        Style="{StaticResource NavButtonStyle}"
+                        ToolTip="Просмотр профиля пользователя"/>
+
+                <Separator Width="1" Background="#666" Margin="5,0" Height="20"/>
+
+                <Button Content="🚪 Выход" 
+                        Command="{Binding LogoutCommand}" 
+                        Background="#F44336"
+                        Style="{StaticResource NavButtonStyle}"
+                        ToolTip="Выйти из аккаунта">
+                    <Button.Resources>
+                        <Style TargetType="Border">
+                            <Style.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter Property="Background" Value="#D32F2F"/>
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Resources>
+                </Button>
+            </StackPanel>
+        </Border>
+
+        <!-- Контент (авторизация/игра/история/профиль) -->
+        <Border Grid.Row="2" Background="#F5F5F5">
+            <ContentControl Content="{Binding CurrentView}" Margin="0"/>
+        </Border>
+
+        <!-- Статус бар -->
+        <Border Grid.Row="2" VerticalAlignment="Bottom" HorizontalAlignment="Stretch"
+                Background="#333" Height="25" Opacity="0.9">
+            <TextBlock Text="{Binding StatusMessage}" 
+                       Foreground="White" FontSize="11"
+                       VerticalAlignment="Center" Margin="10,0"
+                       TextTrimming="CharacterEllipsis"/>
+        </Border>
     </Grid>
 </Window>
 ```
 
 ---
 
-## FILE 64: MainWindow.xaml.cs
+## FILE 61: MainWindow.xaml.cs
 
 <a id='mainwindowxamlcs'></a>
 
@@ -5308,7 +4927,7 @@ namespace SmartChess.Views
 
 ---
 
-## FILE 65: ChessBoardView.xaml
+## FILE 62: ChessBoardView.xaml
 
 <a id='chessboardviewxaml'></a>
 
@@ -5432,7 +5051,7 @@ namespace SmartChess.Views
 
 ---
 
-## FILE 66: ChessBoardView.xaml.cs
+## FILE 63: ChessBoardView.xaml.cs
 
 <a id='chessboardviewxamlcs'></a>
 
@@ -5456,40 +5075,196 @@ namespace SmartChess.Views.UserControls
 
 ---
 
-## FILE 67: GameHistoryView.xaml
+## FILE 64: GameHistoryView.xaml
 
 <a id='gamehistoryviewxaml'></a>
 
 ```xml
-﻿<UserControl x:Class="SmartChess.Views.UserControls.GameHistoryView"
+﻿<!-- FILE 63: GameHistoryView.xaml - ПОЛНЫЙ КОД -->
+<UserControl x:Class="SmartChess.Views.UserControls.GameHistoryView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:local="clr-namespace:SmartChess.Views.UserControls"
+             xmlns:converters="clr-namespace:SmartChess.Resources.Converters"
              mc:Ignorable="d"
-             d:DesignHeight="450" d:DesignWidth="800">
-    <Grid Margin="10">
+             d:DesignHeight="600" d:DesignWidth="900">
+
+    <UserControl.Resources>
+        <converters:DurationConverter x:Key="DurationConverter"/>
+        <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
+        <converters:BoolToVisibilityInvertedConverter x:Key="BoolToVisibilityInvertedConverter"/>
+
+        <Style x:Key="CenterAlignedColumn" TargetType="DataGridCell">
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+
+        <Style x:Key="ModernDataGridStyle" TargetType="DataGrid">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#E0E0E0"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="RowBackground" Value="White"/>
+            <Setter Property="AlternatingRowBackground" Value="#F9F9F9"/>
+            <Setter Property="GridLinesVisibility" Value="None"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+            <Setter Property="SelectionMode" Value="Single"/>
+            <Setter Property="SelectionUnit" Value="FullRow"/>
+            <Setter Property="CanUserAddRows" Value="False"/>
+            <Setter Property="CanUserDeleteRows" Value="False"/>
+            <Setter Property="CanUserReorderColumns" Value="False"/>
+            <Setter Property="CanUserResizeRows" Value="False"/>
+            <Setter Property="CanUserSortColumns" Value="True"/>
+            <Setter Property="AutoGenerateColumns" Value="False"/>
+            <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Auto"/>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Margin="15">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-        <Button Grid.Row="0" Content="Загрузить историю" Command="{Binding LoadGamesCommand}" HorizontalAlignment="Left" Margin="0,0,0,10"/>
-        <DataGrid Grid.Row="1" ItemsSource="{Binding Games}" AutoGenerateColumns="False" IsReadOnly="True">
-            <DataGrid.Columns>
-                <DataGridTextColumn Header="ID" Binding="{Binding Id}"/>
-                <DataGridTextColumn Header="Дата начала" Binding="{Binding StartTime}"/>
-                <DataGridTextColumn Header="Дата окончания" Binding="{Binding EndTime}"/>
-                <DataGridTextColumn Header="Результат" Binding="{Binding Result}"/>
-            </DataGrid.Columns>
-        </DataGrid>
+
+        <!-- Заголовок и кнопка обновления -->
+        <Grid Grid.Row="0" Margin="0,0,0,15">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" Orientation="Vertical">
+                <TextBlock Text="📜 История партий" 
+                           FontSize="22" FontWeight="Bold" 
+                           Foreground="#333"/>
+                <TextBlock Text="{Binding StatusMessage}" 
+                           FontSize="12" Foreground="#666"
+                           Margin="0,5,0,0"/>
+            </StackPanel>
+
+            <Button Grid.Column="1" Content="🔄 Обновить" 
+                    Command="{Binding LoadGamesCommand}"
+                    Padding="15,8" Background="#4CAF50" 
+                    Foreground="White" FontWeight="SemiBold"
+                    BorderThickness="0" Cursor="Hand"
+                    VerticalAlignment="Center">
+                <Button.Resources>
+                    <Style TargetType="Border">
+                        <Setter Property="CornerRadius" Value="5"/>
+                    </Style>
+                </Button.Resources>
+            </Button>
+        </Grid>
+
+        <!-- Индикатор загрузки -->
+        <Border Grid.Row="1" Grid.RowSpan="2" 
+                Background="#F5F5F5" CornerRadius="8"
+                Visibility="{Binding ShowLoading, Converter={StaticResource BoolToVisibilityConverter}}"
+                VerticalAlignment="Center" HorizontalAlignment="Center"
+                Width="200" Height="100">
+            <StackPanel Orientation="Vertical" 
+                        HorizontalAlignment="Center" 
+                        VerticalAlignment="Center">
+                <ProgressBar IsIndeterminate="True" Width="100" Height="6" Margin="0,0,0,10"/>
+                <TextBlock Text="Загрузка истории..." 
+                           FontSize="14" Foreground="#666"
+                           HorizontalAlignment="Center"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Таблица с играми -->
+        <Border Grid.Row="2" 
+                Visibility="{Binding ShowContent, Converter={StaticResource BoolToVisibilityConverter}}"
+                Background="White" CornerRadius="8" 
+                BorderBrush="#E0E0E0" BorderThickness="1"
+                Padding="1">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <DataGrid Grid.Row="0" ItemsSource="{Binding Games}" 
+                          Style="{StaticResource ModernDataGridStyle}">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="ID" Binding="{Binding Id}" 
+                                            Width="60" CellStyle="{StaticResource CenterAlignedColumn}"/>
+
+                        <DataGridTextColumn Header="Дата начала" 
+                                            Binding="{Binding StartTime, StringFormat=dd.MM.yyyy HH:mm}"
+                                            Width="140"/>
+
+                        <DataGridTextColumn Header="Длительность" 
+                                            Binding="{Binding EndTime, Converter={StaticResource DurationConverter}}"
+                                            Width="100" CellStyle="{StaticResource CenterAlignedColumn}"/>
+
+                        <DataGridTextColumn Header="Ходов" Binding="{Binding MoveCount}"
+                                            Width="70" CellStyle="{StaticResource CenterAlignedColumn}"/>
+
+                        <DataGridTextColumn Header="Результат" Binding="{Binding Result}"
+                                            Width="120">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="HorizontalAlignment" Value="Center"/>
+                                    <Setter Property="FontWeight" Value="Bold"/>
+                                    <Setter Property="Padding" Value="5,2"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Result}" Value="Победа белых">
+                                            <Setter Property="Background" Value="#E8F5E9"/>
+                                            <Setter Property="Foreground" Value="#2E7D32"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Result}" Value="Победа черных">
+                                            <Setter Property="Background" Value="#FFEBEE"/>
+                                            <Setter Property="Foreground" Value="#C62828"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Result}" Value="Ничья">
+                                            <Setter Property="Background" Value="#E3F2FD"/>
+                                            <Setter Property="Foreground" Value="#1565C0"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Result}" Value="В процессе">
+                                            <Setter Property="Background" Value="#FFF8E1"/>
+                                            <Setter Property="Foreground" Value="#FF8F00"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <!-- Статистика -->
+                <Border Grid.Row="1" Background="#F5F5F5" Padding="10,8" 
+                        BorderBrush="#E0E0E0" BorderThickness="0,1,0,0">
+                    <TextBlock Text="{Binding Games.Count, StringFormat=Всего партий: {0}}"
+                               FontSize="12" Foreground="#666"/>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- Сообщение, если игр нет -->
+        <Border Grid.Row="1" Grid.RowSpan="2" 
+                Visibility="{Binding NoGames, Converter={StaticResource BoolToVisibilityConverter}}"
+                VerticalAlignment="Center" HorizontalAlignment="Center">
+            <StackPanel Orientation="Vertical" HorizontalAlignment="Center">
+                <TextBlock Text="📭" FontSize="48" HorizontalAlignment="Center" 
+                           Foreground="#CCCCCC" Margin="0,0,0,10"/>
+                <TextBlock Text="Игр не найдено" FontSize="18" Foreground="#999"
+                           HorizontalAlignment="Center" Margin="0,0,0,5"/>
+                <TextBlock Text="Сыграйте свою первую партию!" FontSize="12" 
+                           Foreground="#666" HorizontalAlignment="Center"/>
+            </StackPanel>
+        </Border>
     </Grid>
 </UserControl>
 ```
 
 ---
 
-## FILE 68: GameHistoryView.xaml.cs
+## FILE 65: GameHistoryView.xaml.cs
 
 <a id='gamehistoryviewxamlcs'></a>
 
@@ -5513,7 +5288,7 @@ namespace SmartChess.Views.UserControls
 
 ---
 
-## FILE 69: LoginView.xaml
+## FILE 66: LoginView.xaml
 
 <a id='loginviewxaml'></a>
 
@@ -5692,7 +5467,7 @@ namespace SmartChess.Views.UserControls
 
 ---
 
-## FILE 70: LoginView.xaml.cs
+## FILE 67: LoginView.xaml.cs
 
 <a id='loginviewxamlcs'></a>
 
@@ -5743,185 +5518,7 @@ namespace SmartChess.Views.UserControls
 
 ---
 
-## FILE 71: MoveHistoryPanel.xaml
-
-<a id='movehistorypanelxaml'></a>
-
-```xml
-﻿<!-- Views/UserControls/MoveHistoryPanel.xaml -->
-<Window x:Class="SmartChess.Views.UserControls.MoveHistoryPanel"
-        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:converters="clr-namespace:SmartChess.Resources.Converters"
-        mc:Ignorable="d"
-        Title="История ходов" 
-        Height="500" 
-        Width="350"
-        WindowStyle="ToolWindow"
-        WindowStartupLocation="CenterOwner"
-        ResizeMode="CanResizeWithGrip">
-
-    <Window.Resources>
-        <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
-
-        <Style x:Key="NavButtonStyle" TargetType="Button">
-            <Setter Property="Width" Value="32"/>
-            <Setter Property="Height" Value="32"/>
-            <Setter Property="Margin" Value="2"/>
-            <Setter Property="Background" Value="#F0F0F0"/>
-            <Setter Property="BorderBrush" Value="#CCCCCC"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="FontSize" Value="12"/>
-        </Style>
-    </Window.Resources>
-
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-
-        <!-- Панель навигации -->
-        <Border Grid.Row="0" Background="#F8F9FA" Padding="10" BorderBrush="#E0E0E0" BorderThickness="0,0,0,1">
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                <Button Command="{Binding GoToStartCommand}" Style="{StaticResource NavButtonStyle}"
-                        ToolTip="К началу (Home)">
-                    <TextBlock Text="⏮" FontSize="14"/>
-                </Button>
-
-                <Button Command="{Binding UndoCommand}" Style="{StaticResource NavButtonStyle}"
-                        ToolTip="Отменить ход (Ctrl+Z)">
-                    <TextBlock Text="↶" FontSize="14"/>
-                </Button>
-
-                <TextBlock Text="{Binding PositionInfo}" Margin="10,0" 
-                          VerticalAlignment="Center" HorizontalAlignment="Center"
-                          FontSize="12" Foreground="#666"/>
-
-                <Button Command="{Binding RedoCommand}" Style="{StaticResource NavButtonStyle}"
-                        ToolTip="Повторить ход (Ctrl+Y)">
-                    <TextBlock Text="↷" FontSize="14"/>
-                </Button>
-
-                <Button Command="{Binding GoToEndCommand}" Style="{StaticResource NavButtonStyle}"
-                        ToolTip="К концу (End)">
-                    <TextBlock Text="⏭" FontSize="14"/>
-                </Button>
-            </StackPanel>
-        </Border>
-
-        <!-- Список ходов -->
-        <ListBox Grid.Row="1" ItemsSource="{Binding Moves}" 
-                SelectedIndex="{Binding SelectedMoveIndex}"
-                BorderThickness="0" Background="White"
-                ScrollViewer.VerticalScrollBarVisibility="Auto"
-                VirtualizingStackPanel.IsVirtualizing="True"
-                VirtualizingStackPanel.VirtualizationMode="Recycling">
-            <ListBox.ItemTemplate>
-                <DataTemplate>
-                    <Border Padding="8,4" Margin="2" Background="Transparent" CornerRadius="4">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="30"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-
-                            <TextBlock Grid.Column="0" Text="{Binding MoveNumber}" 
-                                      FontWeight="SemiBold" Foreground="#666" 
-                                      VerticalAlignment="Center"/>
-
-                            <TextBlock Grid.Column="1" Text="{Binding Notation}" 
-                                      Margin="5,0" FontFamily="Courier New"
-                                      VerticalAlignment="Center"/>
-
-                            <StackPanel Grid.Column="2" Orientation="Horizontal">
-                                <TextBlock Text="♔" 
-                                          Visibility="{Binding IsCastling, Converter={StaticResource BoolToVisibilityConverter}}"
-                                          Foreground="#FF9800" FontSize="10"
-                                          VerticalAlignment="Center"/>
-                                <TextBlock Text="♙→" 
-                                          Visibility="{Binding IsPromotion, Converter={StaticResource BoolToVisibilityConverter}}"
-                                          Foreground="#4CAF50" FontSize="10"
-                                          VerticalAlignment="Center" Margin="5,0,0,0"/>
-                                <TextBlock Text="+" 
-                                          Visibility="{Binding IsCheck, Converter={StaticResource BoolToVisibilityConverter}}"
-                                          Foreground="#F44336" FontWeight="Bold"
-                                          VerticalAlignment="Center" Margin="5,0,0,0"/>
-                                <TextBlock Text="#" 
-                                          Visibility="{Binding IsCheckmate, Converter={StaticResource BoolToVisibilityConverter}}"
-                                          Foreground="#F44336" FontWeight="Bold"
-                                          VerticalAlignment="Center" Margin="5,0,0,0"/>
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-                </DataTemplate>
-            </ListBox.ItemTemplate>
-
-            <ListBox.ItemContainerStyle>
-                <Style TargetType="ListBoxItem">
-                    <Setter Property="Background" Value="Transparent"/>
-                    <Setter Property="BorderThickness" Value="0"/>
-                    <Style.Triggers>
-                        <Trigger Property="IsSelected" Value="True">
-                            <Setter Property="Background" Value="#E3F2FD"/>
-                            <Setter Property="BorderBrush" Value="#2196F3"/>
-                            <Setter Property="BorderThickness" Value="1"/>
-                        </Trigger>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Background" Value="#F5F5F5"/>
-                        </Trigger>
-                    </Style.Triggers>
-                </Style>
-            </ListBox.ItemContainerStyle>
-        </ListBox>
-
-        <!-- Кнопка обновления -->
-        <Border Grid.Row="2" Background="#F5F5F5" Padding="10" BorderBrush="#E0E0E0" BorderThickness="0,1,0,0">
-            <Button Command="{Binding RefreshCommand}" Content="Обновить список" 
-                    HorizontalAlignment="Stretch" Padding="10,5"/>
-        </Border>
-    </Grid>
-</Window>
-```
-
----
-
-## FILE 72: MoveHistoryPanel.xaml.cs
-
-<a id='movehistorypanelxamlcs'></a>
-
-```csharp
-﻿// Views/UserControls/MoveHistoryPanel.xaml.cs
-using SmartChess.ViewModels;
-using System.Windows;
-
-namespace SmartChess.Views.UserControls
-{
-    public partial class MoveHistoryPanel : Window
-    {
-        public MoveHistoryPanel()
-        {
-            InitializeComponent();
-        }
-
-        // ДОБАВЛЕНО: Конструктор с ViewModel
-        public MoveHistoryPanel(MoveHistoryViewModel viewModel)
-        {
-            InitializeComponent();
-            DataContext = viewModel;
-        }
-    }
-}
-```
-
----
-
-## FILE 73: RegisterView.xaml
+## FILE 68: RegisterView.xaml
 
 <a id='registerviewxaml'></a>
 
@@ -5976,7 +5573,7 @@ namespace SmartChess.Views.UserControls
 
 ---
 
-## FILE 74: RegisterView.xaml.cs
+## FILE 69: RegisterView.xaml.cs
 
 <a id='registerviewxamlcs'></a>
 
@@ -6011,37 +5608,230 @@ namespace SmartChess.Views.UserControls
 
 ---
 
-## FILE 75: UserProfileView.xaml
+## FILE 70: UserProfileView.xaml
 
 <a id='userprofileviewxaml'></a>
 
 ```xml
-﻿<UserControl x:Class="SmartChess.Views.UserControls.UserProfileView"
+﻿<!-- FILE 69: UserProfileView.xaml - ПОЛНЫЙ КОД -->
+<UserControl x:Class="SmartChess.Views.UserControls.UserProfileView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:local="clr-namespace:SmartChess.Views.UserControls"
+             xmlns:converters="clr-namespace:SmartChess.Resources.Converters"
              mc:Ignorable="d"
-             d:DesignHeight="300" d:DesignWidth="400">
-    <Grid Margin="20">
+             d:DesignHeight="600" d:DesignWidth="900">
+
+    <UserControl.Resources>
+        <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
+        <converters:BoolToVisibilityInvertedConverter x:Key="BoolToVisibilityInvertedConverter"/>
+
+        <Style x:Key="InfoLabelStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="#555"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+
+        <Style x:Key="InfoValueStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Foreground" Value="#333"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Margin="15">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-        <TextBlock Grid.Row="0" Text="Профиль пользователя" FontSize="20" HorizontalAlignment="Center" Margin="0,0,0,20"/>
-        <Label Grid.Row="1" Content="Логин:"/>
-        <TextBlock Grid.Row="2" Text="{Binding User.Login}" Margin="20,0,0,10"/>
-        <Button Grid.Row="3" Content="Загрузить профиль" Command="{Binding LoadProfileCommand}" HorizontalAlignment="Left"/>
+
+        <!-- Заголовок и кнопка обновления -->
+        <Grid Grid.Row="0" Margin="0,0,0,20">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" Orientation="Vertical">
+                <TextBlock Text="👤 Профиль пользователя" 
+                           FontSize="22" FontWeight="Bold" 
+                           Foreground="#333"/>
+                <TextBlock Text="{Binding StatusMessage}" 
+                           FontSize="12" Foreground="#666"
+                           Margin="0,5,0,0"/>
+            </StackPanel>
+
+            <Button Grid.Column="1" Content="🔄 Обновить" 
+                    Command="{Binding RefreshProfileCommand}"
+                    Padding="15,8" Background="#4CAF50" 
+                    Foreground="White" FontWeight="SemiBold"
+                    BorderThickness="0" Cursor="Hand"
+                    VerticalAlignment="Center">
+                <Button.Resources>
+                    <Style TargetType="Border">
+                        <Setter Property="CornerRadius" Value="5"/>
+                    </Style>
+                </Button.Resources>
+            </Button>
+        </Grid>
+
+        <!-- Индикатор загрузки -->
+        <Border Grid.Row="1" 
+                Visibility="{Binding ShowLoading, Converter={StaticResource BoolToVisibilityConverter}}"
+                Background="#F5F5F5" CornerRadius="8"
+                VerticalAlignment="Center" HorizontalAlignment="Center"
+                Width="200" Height="100">
+            <StackPanel Orientation="Vertical" 
+                        HorizontalAlignment="Center" 
+                        VerticalAlignment="Center">
+                <ProgressBar IsIndeterminate="True" Width="100" Height="6" Margin="0,0,0,10"/>
+                <TextBlock Text="Загрузка профиля..." 
+                           FontSize="14" Foreground="#666"
+                           HorizontalAlignment="Center"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Карточка профиля -->
+        <Border Grid.Row="1" 
+                Visibility="{Binding ShowContent, Converter={StaticResource BoolToVisibilityConverter}}"
+                Background="White" CornerRadius="12" 
+                BorderBrush="#E0E0E0" BorderThickness="1"
+                Padding="25" MaxWidth="600" 
+                HorizontalAlignment="Center" VerticalAlignment="Top">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Аватар и имя -->
+                <Grid Grid.Row="0" Margin="0,0,0,25">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Width="80" Height="80" 
+                            Background="#4CAF50" CornerRadius="40"
+                            Margin="0,0,20,0">
+                        <TextBlock Text="♔" FontSize="36" Foreground="White"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding User.Login}" 
+                                   FontSize="24" FontWeight="Bold" 
+                                   Foreground="#333"/>
+                        <TextBlock Text="Игрок SmartChess" 
+                                   FontSize="14" Foreground="#666"
+                                   Margin="0,5,0,0"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Разделитель -->
+                <Rectangle Grid.Row="1" Height="1" Fill="#E0E0E0" Margin="0,0,0,20"/>
+
+                <!-- Информация о профиле -->
+                <Grid Grid.Row="2" Margin="0,0,0,15">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="160"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0" Text="Логин:" Style="{StaticResource InfoLabelStyle}"/>
+                    <TextBlock Grid.Column="1" Text="{Binding User.Login}" Style="{StaticResource InfoValueStyle}"/>
+                </Grid>
+
+                <Grid Grid.Row="3" Margin="0,0,0,15">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="160"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0" Text="Дата регистрации:" Style="{StaticResource InfoLabelStyle}"/>
+                    <TextBlock Grid.Column="1" Text="{Binding AccountAge}" Style="{StaticResource InfoValueStyle}"/>
+                </Grid>
+
+                <Grid Grid.Row="4" Margin="0,0,0,15">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="160"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0" Text="Последний вход:" Style="{StaticResource InfoLabelStyle}"/>
+                    <TextBlock Grid.Column="1" Text="{Binding LastLoginFormatted}" Style="{StaticResource InfoValueStyle}"/>
+                </Grid>
+
+                <Grid Grid.Row="5" Margin="0,0,0,25">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="160"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0" Text="Сыграно партий:" Style="{StaticResource InfoLabelStyle}"/>
+                    <TextBlock Grid.Column="1" Text="{Binding GamesCount}" Style="{StaticResource InfoValueStyle}"/>
+                </Grid>
+
+                <!-- Разделитель -->
+                <Rectangle Grid.Row="6" Height="1" Fill="#E0E0E0" Margin="0,0,0,20"/>
+
+                <!-- Статистика -->
+                <StackPanel Grid.Row="7" Orientation="Vertical">
+                    <TextBlock Text="Статистика игр" FontSize="16" FontWeight="SemiBold"
+                               Foreground="#333" Margin="0,0,0,15"/>
+
+                    <WrapPanel>
+                        <Border Background="#E3F2FD" CornerRadius="8" Padding="15,10" 
+                                Margin="0,0,15,15" MinWidth="120">
+                            <StackPanel Orientation="Vertical" HorizontalAlignment="Center">
+                                <TextBlock Text="{Binding GamesCount}" FontSize="24" 
+                                           FontWeight="Bold" Foreground="#1565C0"
+                                           HorizontalAlignment="Center"/>
+                                <TextBlock Text="Всего игр" FontSize="12" 
+                                           Foreground="#1565C0" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Можно добавить больше статистики позже -->
+                    </WrapPanel>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Сообщение если нет данных -->
+        <Border Grid.Row="1" 
+                Visibility="{Binding ShowNoData, Converter={StaticResource BoolToVisibilityConverter}}"
+                Background="#F5F5F5" CornerRadius="12" 
+                BorderBrush="#E0E0E0" BorderThickness="1"
+                Padding="40" MaxWidth="400" 
+                HorizontalAlignment="Center" VerticalAlignment="Center">
+            <StackPanel Orientation="Vertical" HorizontalAlignment="Center">
+                <TextBlock Text="👤" FontSize="48" HorizontalAlignment="Center" 
+                           Foreground="#CCCCCC" Margin="0,0,0,15"/>
+                <TextBlock Text="Профиль не загружен" FontSize="18" 
+                           Foreground="#999" HorizontalAlignment="Center"
+                           Margin="0,0,0,10" FontWeight="SemiBold"/>
+                <TextBlock Text="{Binding StatusMessage}" FontSize="12" 
+                           Foreground="#666" HorizontalAlignment="Center"
+                           TextWrapping="Wrap" TextAlignment="Center"/>
+            </StackPanel>
+        </Border>
     </Grid>
 </UserControl>
 ```
 
 ---
 
-## FILE 76: UserProfileView.xaml.cs
+## FILE 71: UserProfileView.xaml.cs
 
 <a id='userprofileviewxamlcs'></a>
 

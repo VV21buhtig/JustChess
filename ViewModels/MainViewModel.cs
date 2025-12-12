@@ -1,9 +1,10 @@
-﻿// ViewModels/MainViewModel.cs
+﻿// FILE 51: MainViewModel.cs - ПОЛНЫЙ КОД
 using SmartChess.Commands;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using SmartChess.Models.Entities;
-using SmartChess.Views.UserControls;
+using System.Threading.Tasks;
+using System.Windows;
 
 namespace SmartChess.ViewModels
 {
@@ -11,36 +12,111 @@ namespace SmartChess.ViewModels
     {
         private object _currentView;
         private User? _currentUser;
+        private string _statusMessage = "";
 
-        // Изменён конструктор - принимает все VM
-        public MainViewModel(AuthViewModel authViewModel, GameViewModel gameViewModel, HistoryViewModel historyViewModel, ProfileViewModel profileViewModel)
+        public MainViewModel(
+            AuthViewModel authViewModel,
+            GameViewModel gameViewModel,
+            HistoryViewModel historyViewModel,
+            ProfileViewModel profileViewModel)
         {
             AuthViewModel = authViewModel;
             GameViewModel = gameViewModel;
             HistoryViewModel = historyViewModel;
             ProfileViewModel = profileViewModel;
 
-            NavigateToGameCommand = new RelayCommand(() => CurrentView = GameViewModel);
-            NavigateToHistoryCommand = new RelayCommand(() => CurrentView = HistoryViewModel);
-            NavigateToProfileCommand = new RelayCommand(() => CurrentView = ProfileViewModel);
-            NavigateToAuthCommand = new RelayCommand(() => CurrentView = AuthViewModel);
+            // Команды навигации
+            NavigateToGameCommand = new RelayCommand(async () =>
+            {
+                CurrentView = GameViewModel;
+                await TryLoadCurrentViewAsync();
+            });
 
-            // Подписываем GameViewModel на навигацию через события
-            GameViewModel.NavigateToHistoryRequested += () => CurrentView = HistoryViewModel;
-            GameViewModel.NavigateToProfileRequested += () => CurrentView = ProfileViewModel;
+            NavigateToHistoryCommand = new RelayCommand(async () =>
+            {
+                CurrentView = HistoryViewModel;
+                await TryLoadCurrentViewAsync();
+            });
+
+            NavigateToProfileCommand = new RelayCommand(async () =>
+            {
+                CurrentView = ProfileViewModel;
+                await TryLoadCurrentViewAsync();
+            });
+
+            NavigateToAuthCommand = new RelayCommand(() =>
+            {
+                CurrentView = AuthViewModel;
+                AuthViewModel.IsRegisterMode = false;
+                AuthViewModel.Login = "";
+                AuthViewModel.Password = "";
+                AuthViewModel.ConfirmPassword = "";
+                AuthViewModel.Message = "";
+            });
+
+            LogoutCommand = new RelayCommand(Logout);
 
             // Подписываемся на события из AuthViewModel
             AuthViewModel.LoginSuccess += OnAuthLoginSuccess;
             AuthViewModel.RegistrationSuccess += OnAuthRegistrationSuccess;
 
+            // Подписываемся на события из GameViewModel
+            GameViewModel.NavigateToHistoryRequested += async () =>
+            {
+                CurrentView = HistoryViewModel;
+                await TryLoadCurrentViewAsync();
+            };
+
+            GameViewModel.NavigateToProfileRequested += async () =>
+            {
+                CurrentView = ProfileViewModel;
+                await TryLoadCurrentViewAsync();
+            };
+
             // Начинаем с экрана авторизации
             CurrentView = AuthViewModel;
         }
+
+        private async Task TryLoadCurrentViewAsync()
+        {
+            if (CurrentView is ILoadableViewModel loadableViewModel)
+            {
+                await loadableViewModel.LoadAsync(CurrentUser);
+            }
+        }
+
+        private async void OnAuthLoginSuccess(User user)
+        {
+            CurrentUser = user;
+            StatusMessage = $"Добро пожаловать, {user.Login}!";
+
+            // Переходим к игре и загружаем данные
+            CurrentView = GameViewModel;
+            await TryLoadCurrentViewAsync();
+        }
+
+        private void OnAuthRegistrationSuccess()
+        {
+            StatusMessage = "Регистрация успешна! Теперь войдите в систему.";
+            AuthViewModel.Message = StatusMessage;
+            AuthViewModel.IsRegisterMode = false;
+        }
+
+        private void Logout()
+        {
+            CurrentUser = null;
+            StatusMessage = "Вы вышли из системы.";
+            NavigateToAuthCommand.Execute(null);
+        }
+
+        // Команды
         public RelayCommand NavigateToGameCommand { get; }
         public RelayCommand NavigateToHistoryCommand { get; }
         public RelayCommand NavigateToProfileCommand { get; }
         public RelayCommand NavigateToAuthCommand { get; }
+        public RelayCommand LogoutCommand { get; }
 
+        // Свойства
         public AuthViewModel AuthViewModel { get; }
         public GameViewModel GameViewModel { get; }
         public HistoryViewModel HistoryViewModel { get; }
@@ -52,7 +128,7 @@ namespace SmartChess.ViewModels
             set
             {
                 _currentView = value;
-                OnPropertyChanged(nameof(CurrentView));
+                OnPropertyChanged();
             }
         }
 
@@ -62,24 +138,24 @@ namespace SmartChess.ViewModels
             set
             {
                 _currentUser = value;
-                OnPropertyChanged(nameof(CurrentUser));
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(CurrentUserName));
+                OnPropertyChanged(nameof(IsAuthenticated));
             }
         }
 
-        // Обработчики событий от AuthViewModel
-        private void OnAuthLoginSuccess(User user)
+        public string StatusMessage
         {
-            CurrentUser = user;
-            CurrentView = GameViewModel; // Переход к экрану игры
+            get => _statusMessage;
+            set
+            {
+                _statusMessage = value;
+                OnPropertyChanged();
+            }
         }
 
-        private void OnAuthRegistrationSuccess()
-        {
-            // Можно просто обновить сообщение в AuthViewModel или перейти к Login
-            // AuthViewModel.Message = "Регистрация успешна! Теперь войдите.";
-            // Или сразу переключить режим
-            AuthViewModel.IsRegisterMode = false; // Переключаем на экран входа
-        }
+        public string? CurrentUserName => CurrentUser?.Login;
+        public bool IsAuthenticated => CurrentUser != null;
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -87,11 +163,5 @@ namespace SmartChess.ViewModels
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
-
-        // Методы для навигации (если нужно вызывать из других VM или Views)
-        //public void NavigateToAuth() => CurrentView = AuthViewModel;
-        //public void NavigateToGame() => CurrentView = GameViewModel;
-        //public void NavigateToHistory() => CurrentView = HistoryViewModel;
-        //public void NavigateToProfile() => CurrentView = ProfileViewModel;
     }
 }

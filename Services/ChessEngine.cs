@@ -55,8 +55,9 @@ namespace SmartChess.Services
             var capturedPiece = CurrentBoard[to];
             CurrentBoard[to] = piece;
             CurrentBoard[from] = null;
-            piece.MoveTo(to);
+            piece.MoveTo(to, true); // isRealMove = true
 
+            // !!! ИСПРАВЛЕНО: ПРОВЕРЯЕМ ШАХ ПОСЛЕ ХОДА (но НЕ меняем CurrentPlayer здесь) !!!
             bool inCheck = CurrentBoard.IsInCheck(CurrentPlayer);
             if (inCheck)
             {
@@ -67,10 +68,18 @@ namespace SmartChess.Services
                 return false;
             }
 
+            // !!! ИСПРАВЛЕНО: ТЕПЕРЬ МЕНЯЕМ ИГРОКА !!!
             CurrentPlayer = CurrentPlayer == Color.White ? Color.Black : Color.White;
             System.Diagnostics.Trace.WriteLine($"=== MOVE SUCCESS! New player: {CurrentPlayer} ===");
 
             // Обновление состояния игры
+            UpdateGameState();
+
+            return true;
+        }
+        private void UpdateGameState()
+        {
+            // Проверяем шах, мат и пат для ТЕКУЩЕГО игрока (того, кто должен ходить)
             if (CurrentBoard.IsCheckmate(CurrentPlayer))
             {
                 GameState = GameState.Checkmate;
@@ -79,14 +88,15 @@ namespace SmartChess.Services
             {
                 GameState = GameState.Stalemate;
             }
+            else if (CurrentBoard.IsInCheck(CurrentPlayer))
+            {
+                GameState = GameState.Check;
+            }
             else
             {
                 GameState = GameState.InProgress;
             }
-
-            return true;
         }
-
         private async Task<bool> PerformCastlingAsync(Position kingFrom, Position kingTo)
         {
             System.Diagnostics.Trace.WriteLine($"=== PERFORMING CASTLING: {kingFrom} -> {kingTo} ===");
@@ -96,10 +106,6 @@ namespace SmartChess.Services
 
             int kingRow = king.Color == Color.White ? 0 : 7;
             Position rookFrom, rookTo;
-
-            // ОПРЕДЕЛЯЕМ ТИП РОКИРОВКИ ПРАВИЛЬНО!
-            // Короткая рокировка (король на g): kingTo.X == 6
-            // Длинная рокировка (король на c): kingTo.X == 2
 
             if (kingTo.X == 6) // Короткая рокировка (правая)
             {
@@ -117,48 +123,16 @@ namespace SmartChess.Services
                 return false;
             }
 
-            System.Diagnostics.Trace.WriteLine($"=== CASTLING TYPE: kingFrom={kingFrom}, kingTo={kingTo}, rookFrom={rookFrom}, rookTo={rookTo} ===");
-
-            // Проверяем, что ладья существует и не двигалась
-            var rook = CurrentBoard[rookFrom] as Rook;
-            if (rook == null)
-            {
-                System.Diagnostics.Trace.WriteLine($"=== ERROR: No rook at {rookFrom} ===");
-                return false;
-            }
-
-            if (rook.HasMoved)
-            {
-                System.Diagnostics.Trace.WriteLine($"=== ERROR: Rook has already moved ===");
-                return false;
-            }
-
-            if (rook.Color != king.Color)
-            {
-                System.Diagnostics.Trace.WriteLine($"=== ERROR: Rook color mismatch ===");
-                return false;
-            }
-
-            // Выполняем рокировку через метод Board
+            // Выполняем рокировку
             CurrentBoard.PerformCastling(kingFrom, kingTo, rookFrom, rookTo);
 
+            // !!! ИСПРАВЛЕНО: МЕНЯЕМ ИГРОКА ПОСЛЕ РОКИРОВКИ !!!
             CurrentPlayer = CurrentPlayer == Color.White ? Color.Black : Color.White;
+            System.Diagnostics.Trace.WriteLine($"=== CASTLING SUCCESS! New player: {CurrentPlayer} ===");
 
             // Обновление состояния игры
-            if (CurrentBoard.IsCheckmate(CurrentPlayer))
-            {
-                GameState = GameState.Checkmate;
-            }
-            else if (CurrentBoard.IsStalemate(CurrentPlayer))
-            {
-                GameState = GameState.Stalemate;
-            }
-            else
-            {
-                GameState = GameState.InProgress;
-            }
+            UpdateGameState();
 
-            System.Diagnostics.Trace.WriteLine($"=== CASTLING SUCCESS! New player: {CurrentPlayer} ===");
             return true;
         }
 

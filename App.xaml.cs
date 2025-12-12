@@ -37,15 +37,13 @@ namespace SmartChess
                     services.AddScoped<IChessEngine, ChessEngine>();
                     services.AddScoped<GameSessionService>();
 
-                    
 
                     // ViewModels
-                    services.AddTransient<MainViewModel>();
                     services.AddTransient<GameViewModel>();
                     services.AddTransient<HistoryViewModel>();
                     services.AddTransient<ProfileViewModel>();
                     services.AddTransient<AuthViewModel>();
-                    services.AddTransient<MainWindow>();
+                    services.AddTransient<MainViewModel>();
 
                     // Views
                     services.AddTransient<MainWindow>();

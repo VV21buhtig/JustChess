@@ -1,6 +1,7 @@
 ﻿using SmartChess.Models.Chess;
 using SmartChess.Models.Chess.Enums;
 using SmartChess.Models.Entities;
+using System;
 using System.Threading.Tasks;
 
 namespace SmartChess.Services
@@ -24,7 +25,7 @@ namespace SmartChess.Services
 
         public async Task InitializeGame()
         {
-            _chessEngine.InitializeGame(); // Вызов метода из IChessEngine
+            _chessEngine.InitializeGame();
             CurrentBoard = _chessEngine.CurrentBoard;
             CurrentPlayer = _chessEngine.CurrentPlayer;
             GameState = _chessEngine.GameState;
@@ -39,18 +40,33 @@ namespace SmartChess.Services
         public async Task StartNewGameAsync(User user)
         {
             _currentUser = user;
-            InitializeGame(); // Используем внутренний метод
-            // ... (логика создания игры в БД)
+
+            // Завершаем предыдущую игру, если есть
+            if (_currentGame != null && _currentGame.Result == "В процессе")
+            {
+                _currentGame.EndTime = DateTime.Now;
+                _currentGame.Result = "Прервана";
+                await _databaseService.SaveChangesAsync();
+            }
+
+            // Создаем новую игру в БД
+            _currentGame = new Game
+            {
+                UserId = user.Id,
+                StartTime = DateTime.Now,
+                Result = "В процессе",
+                MoveCount = 0
+            };
+            _currentGame = await _databaseService.CreateGameAsync(_currentGame);
+
+            await InitializeGame();
         }
+
+        // FILE 39: GameSessionService.cs - ИСПРАВЬТЕ метод MakeMoveAsync
 
         public async Task<bool> MakeMoveAsync(Position from, Position to)
         {
-            //System.Diagnostics.Trace.WriteLine($"=== GAME SESSION MAKE MOVE: {from} -> {to} ===");
-            //if (_currentGame == null)
-            //{
-            //    System.Diagnostics.Trace.WriteLine("=== ERROR: No current game ===");
-            //    return false; // Игра не начата
-            //}
+            System.Diagnostics.Trace.WriteLine($"=== GAME SESSION MAKE MOVE: {from} -> {to} ===");
 
             // Вызов метода из ChessEngine
             bool moveSuccess = await _chessEngine.MakeMoveAsync(from, to);
@@ -58,13 +74,55 @@ namespace SmartChess.Services
 
             if (moveSuccess)
             {
-                // Обновление состояния сессии
+                // !!! ИСПРАВЛЕНО: ОБНОВЛЯЕМ состояние из ChessEngine (но НЕ меняем CurrentPlayer дважды) !!!
                 CurrentBoard = _chessEngine.CurrentBoard;
-                CurrentPlayer = _chessEngine.CurrentPlayer;
+                CurrentPlayer = _chessEngine.CurrentPlayer;  // ChessEngine уже сменил игрока
                 GameState = _chessEngine.GameState;
-                System.Diagnostics.Trace.WriteLine("=== MOVE SUCCESS IN SESSION ===");
-                // Запись хода в БД
-                // ... (логика создания и сохранения Move в БД)
+
+                System.Diagnostics.Trace.WriteLine($"=== MOVE SUCCESS IN SESSION! CurrentPlayer: {CurrentPlayer} ===");
+
+                // Запись хода в БД (если есть текущая игра)
+                if (_currentGame != null && _currentUser != null)
+                {
+                    // Обновляем счетчик ходов
+                    _currentGame.MoveCount++;
+
+                    // Сохраняем ход в БД
+                    var pieceAtDestination = _chessEngine.CurrentBoard[to];
+                    var move = new Move
+                    {
+                        GameId = _currentGame.Id,
+                        MoveNumber = _currentGame.MoveCount,
+                        FromPosition = from.ToChessNotation(),
+                        ToPosition = to.ToChessNotation(),
+                        PieceType = pieceAtDestination?.Type.ToString() ?? "",
+                        // !!! ИСПРАВЛЕНО: Цвет фигуры, которая сходила (противоположный CurrentPlayer) !!!
+                        Color = (CurrentPlayer == Models.Chess.Enums.Color.White ?
+                                Models.Chess.Enums.Color.Black :
+                                Models.Chess.Enums.Color.White).ToString(),
+                        IsCheck = _chessEngine.GameState == GameState.Check,
+                        IsCheckmate = _chessEngine.GameState == GameState.Checkmate
+                    };
+
+                    await _databaseService.CreateMoveAsync(move);
+
+                    // Если игра завершена, обновляем запись в БД
+                    if (GameState != Models.Chess.Enums.GameState.InProgress &&
+                        GameState != Models.Chess.Enums.GameState.Check)
+                    {
+                        _currentGame.EndTime = DateTime.Now;
+                        _currentGame.Result = GameState switch
+                        {
+                            Models.Chess.Enums.GameState.Checkmate =>
+                                CurrentPlayer == Models.Chess.Enums.Color.White ? "Победа черных" : "Победа белых",
+                            Models.Chess.Enums.GameState.Stalemate => "Ничья",
+                            Models.Chess.Enums.GameState.Draw => "Ничья",
+                            _ => _currentGame.Result
+                        };
+
+                        await _databaseService.SaveChangesAsync();
+                    }
+                }
             }
             else
             {

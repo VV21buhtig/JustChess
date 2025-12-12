@@ -1,24 +1,180 @@
-﻿<UserControl x:Class="SmartChess.Views.UserControls.GameHistoryView"
+﻿<!-- FILE 63: GameHistoryView.xaml - ПОЛНЫЙ КОД -->
+<UserControl x:Class="SmartChess.Views.UserControls.GameHistoryView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:local="clr-namespace:SmartChess.Views.UserControls"
+             xmlns:converters="clr-namespace:SmartChess.Resources.Converters"
              mc:Ignorable="d"
-             d:DesignHeight="450" d:DesignWidth="800">
-    <Grid Margin="10">
+             d:DesignHeight="600" d:DesignWidth="900">
+
+    <UserControl.Resources>
+        <converters:DurationConverter x:Key="DurationConverter"/>
+        <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
+        <converters:BoolToVisibilityInvertedConverter x:Key="BoolToVisibilityInvertedConverter"/>
+
+        <Style x:Key="CenterAlignedColumn" TargetType="DataGridCell">
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+
+        <Style x:Key="ModernDataGridStyle" TargetType="DataGrid">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#E0E0E0"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="RowBackground" Value="White"/>
+            <Setter Property="AlternatingRowBackground" Value="#F9F9F9"/>
+            <Setter Property="GridLinesVisibility" Value="None"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+            <Setter Property="SelectionMode" Value="Single"/>
+            <Setter Property="SelectionUnit" Value="FullRow"/>
+            <Setter Property="CanUserAddRows" Value="False"/>
+            <Setter Property="CanUserDeleteRows" Value="False"/>
+            <Setter Property="CanUserReorderColumns" Value="False"/>
+            <Setter Property="CanUserResizeRows" Value="False"/>
+            <Setter Property="CanUserSortColumns" Value="True"/>
+            <Setter Property="AutoGenerateColumns" Value="False"/>
+            <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Auto"/>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Margin="15">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-        <Button Grid.Row="0" Content="Загрузить историю" Command="{Binding LoadGamesCommand}" HorizontalAlignment="Left" Margin="0,0,0,10"/>
-        <DataGrid Grid.Row="1" ItemsSource="{Binding Games}" AutoGenerateColumns="False" IsReadOnly="True">
-            <DataGrid.Columns>
-                <DataGridTextColumn Header="ID" Binding="{Binding Id}"/>
-                <DataGridTextColumn Header="Дата начала" Binding="{Binding StartTime}"/>
-                <DataGridTextColumn Header="Дата окончания" Binding="{Binding EndTime}"/>
-                <DataGridTextColumn Header="Результат" Binding="{Binding Result}"/>
-            </DataGrid.Columns>
-        </DataGrid>
+
+        <!-- Заголовок и кнопка обновления -->
+        <Grid Grid.Row="0" Margin="0,0,0,15">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" Orientation="Vertical">
+                <TextBlock Text="📜 История партий" 
+                           FontSize="22" FontWeight="Bold" 
+                           Foreground="#333"/>
+                <TextBlock Text="{Binding StatusMessage}" 
+                           FontSize="12" Foreground="#666"
+                           Margin="0,5,0,0"/>
+            </StackPanel>
+
+            <Button Grid.Column="1" Content="🔄 Обновить" 
+                    Command="{Binding LoadGamesCommand}"
+                    Padding="15,8" Background="#4CAF50" 
+                    Foreground="White" FontWeight="SemiBold"
+                    BorderThickness="0" Cursor="Hand"
+                    VerticalAlignment="Center">
+                <Button.Resources>
+                    <Style TargetType="Border">
+                        <Setter Property="CornerRadius" Value="5"/>
+                    </Style>
+                </Button.Resources>
+            </Button>
+        </Grid>
+
+        <!-- Индикатор загрузки -->
+        <Border Grid.Row="1" Grid.RowSpan="2" 
+                Background="#F5F5F5" CornerRadius="8"
+                Visibility="{Binding ShowLoading, Converter={StaticResource BoolToVisibilityConverter}}"
+                VerticalAlignment="Center" HorizontalAlignment="Center"
+                Width="200" Height="100">
+            <StackPanel Orientation="Vertical" 
+                        HorizontalAlignment="Center" 
+                        VerticalAlignment="Center">
+                <ProgressBar IsIndeterminate="True" Width="100" Height="6" Margin="0,0,0,10"/>
+                <TextBlock Text="Загрузка истории..." 
+                           FontSize="14" Foreground="#666"
+                           HorizontalAlignment="Center"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Таблица с играми -->
+        <Border Grid.Row="2" 
+                Visibility="{Binding ShowContent, Converter={StaticResource BoolToVisibilityConverter}}"
+                Background="White" CornerRadius="8" 
+                BorderBrush="#E0E0E0" BorderThickness="1"
+                Padding="1">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <DataGrid Grid.Row="0" ItemsSource="{Binding Games}" 
+                          Style="{StaticResource ModernDataGridStyle}">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="ID" Binding="{Binding Id}" 
+                                            Width="60" CellStyle="{StaticResource CenterAlignedColumn}"/>
+
+                        <DataGridTextColumn Header="Дата начала" 
+                                            Binding="{Binding StartTime, StringFormat=dd.MM.yyyy HH:mm}"
+                                            Width="140"/>
+
+                        <DataGridTextColumn Header="Длительность" 
+                                            Binding="{Binding EndTime, Converter={StaticResource DurationConverter}}"
+                                            Width="100" CellStyle="{StaticResource CenterAlignedColumn}"/>
+
+                        <DataGridTextColumn Header="Ходов" Binding="{Binding MoveCount}"
+                                            Width="70" CellStyle="{StaticResource CenterAlignedColumn}"/>
+
+                        <DataGridTextColumn Header="Результат" Binding="{Binding Result}"
+                                            Width="120">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="HorizontalAlignment" Value="Center"/>
+                                    <Setter Property="FontWeight" Value="Bold"/>
+                                    <Setter Property="Padding" Value="5,2"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Result}" Value="Победа белых">
+                                            <Setter Property="Background" Value="#E8F5E9"/>
+                                            <Setter Property="Foreground" Value="#2E7D32"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Result}" Value="Победа черных">
+                                            <Setter Property="Background" Value="#FFEBEE"/>
+                                            <Setter Property="Foreground" Value="#C62828"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Result}" Value="Ничья">
+                                            <Setter Property="Background" Value="#E3F2FD"/>
+                                            <Setter Property="Foreground" Value="#1565C0"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Result}" Value="В процессе">
+                                            <Setter Property="Background" Value="#FFF8E1"/>
+                                            <Setter Property="Foreground" Value="#FF8F00"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <!-- Статистика -->
+                <Border Grid.Row="1" Background="#F5F5F5" Padding="10,8" 
+                        BorderBrush="#E0E0E0" BorderThickness="0,1,0,0">
+                    <TextBlock Text="{Binding Games.Count, StringFormat=Всего партий: {0}}"
+                               FontSize="12" Foreground="#666"/>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- Сообщение, если игр нет -->
+        <Border Grid.Row="1" Grid.RowSpan="2" 
+                Visibility="{Binding NoGames, Converter={StaticResource BoolToVisibilityConverter}}"
+                VerticalAlignment="Center" HorizontalAlignment="Center">
+            <StackPanel Orientation="Vertical" HorizontalAlignment="Center">
+                <TextBlock Text="📭" FontSize="48" HorizontalAlignment="Center" 
+                           Foreground="#CCCCCC" Margin="0,0,0,10"/>
+                <TextBlock Text="Игр не найдено" FontSize="18" Foreground="#999"
+                           HorizontalAlignment="Center" Margin="0,0,0,5"/>
+                <TextBlock Text="Сыграйте свою первую партию!" FontSize="12" 
+                           Foreground="#666" HorizontalAlignment="Center"/>
+            </StackPanel>
+        </Border>
     </Grid>
 </UserControl>
