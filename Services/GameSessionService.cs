@@ -1,4 +1,5 @@
-﻿using SmartChess.Models.Chess;
+﻿// FILE 39: GameSessionService.cs - ПОЛНЫЙ КОД
+using SmartChess.Models.Chess;
 using SmartChess.Models.Chess.Enums;
 using SmartChess.Models.Entities;
 using System;
@@ -16,6 +17,14 @@ namespace SmartChess.Services
         private readonly DatabaseService _databaseService;
         private User? _currentUser;
         private Game? _currentGame;
+        private bool _isGameOver = false;
+        private string _gameResult = "В процессе";
+
+        public bool IsGameOver => _isGameOver;
+        public string GameResult => _gameResult;
+
+        // Событие для уведомления о завершении игры
+        public event Action<string>? OnGameCompleted;
 
         public GameSessionService(IChessEngine chessEngine, DatabaseService databaseService)
         {
@@ -29,10 +38,18 @@ namespace SmartChess.Services
             CurrentBoard = _chessEngine.CurrentBoard;
             CurrentPlayer = _chessEngine.CurrentPlayer;
             GameState = _chessEngine.GameState;
+            _isGameOver = false;
+            _gameResult = "В процессе";
 
             if (_currentUser != null)
             {
-                _currentGame = new Game { UserId = _currentUser.Id };
+                _currentGame = new Game
+                {
+                    UserId = _currentUser.Id,
+                    StartTime = DateTime.Now,
+                    Result = "В процессе",
+                    MoveCount = 0
+                };
                 _currentGame = await _databaseService.CreateGameAsync(_currentGame);
             }
         }
@@ -49,46 +66,36 @@ namespace SmartChess.Services
                 await _databaseService.SaveChangesAsync();
             }
 
-            // Создаем новую игру в БД
-            _currentGame = new Game
-            {
-                UserId = user.Id,
-                StartTime = DateTime.Now,
-                Result = "В процессе",
-                MoveCount = 0
-            };
-            _currentGame = await _databaseService.CreateGameAsync(_currentGame);
-
             await InitializeGame();
         }
 
-        // FILE 39: GameSessionService.cs - ИСПРАВЬТЕ метод MakeMoveAsync
-
         public async Task<bool> MakeMoveAsync(Position from, Position to)
         {
+            if (_isGameOver)
+            {
+                System.Diagnostics.Trace.WriteLine("=== GAME IS ALREADY OVER ===");
+                return false;
+            }
+
             System.Diagnostics.Trace.WriteLine($"=== GAME SESSION MAKE MOVE: {from} -> {to} ===");
 
-            // Вызов метода из ChessEngine
             bool moveSuccess = await _chessEngine.MakeMoveAsync(from, to);
             System.Diagnostics.Trace.WriteLine($"ChessEngine move success: {moveSuccess}");
 
             if (moveSuccess)
             {
-                // !!! ИСПРАВЛЕНО: ОБНОВЛЯЕМ состояние из ChessEngine (но НЕ меняем CurrentPlayer дважды) !!!
                 CurrentBoard = _chessEngine.CurrentBoard;
-                CurrentPlayer = _chessEngine.CurrentPlayer;  // ChessEngine уже сменил игрока
+                CurrentPlayer = _chessEngine.CurrentPlayer;
                 GameState = _chessEngine.GameState;
 
-                System.Diagnostics.Trace.WriteLine($"=== MOVE SUCCESS IN SESSION! CurrentPlayer: {CurrentPlayer} ===");
+                System.Diagnostics.Trace.WriteLine($"=== MOVE SUCCESS IN SESSION! CurrentPlayer: {CurrentPlayer}, GameState: {GameState} ===");
 
-                // Запись хода в БД (если есть текущая игра)
+                // Сохранение хода в БД
                 if (_currentGame != null && _currentUser != null)
                 {
-                    // Обновляем счетчик ходов
                     _currentGame.MoveCount++;
 
-                    // Сохраняем ход в БД
-                    var pieceAtDestination = _chessEngine.CurrentBoard[to];
+                    var pieceAtDestination = CurrentBoard[to];
                     var move = new Move
                     {
                         GameId = _currentGame.Id,
@@ -96,31 +103,20 @@ namespace SmartChess.Services
                         FromPosition = from.ToChessNotation(),
                         ToPosition = to.ToChessNotation(),
                         PieceType = pieceAtDestination?.Type.ToString() ?? "",
-                        // !!! ИСПРАВЛЕНО: Цвет фигуры, которая сходила (противоположный CurrentPlayer) !!!
                         Color = (CurrentPlayer == Models.Chess.Enums.Color.White ?
                                 Models.Chess.Enums.Color.Black :
                                 Models.Chess.Enums.Color.White).ToString(),
-                        IsCheck = _chessEngine.GameState == GameState.Check,
-                        IsCheckmate = _chessEngine.GameState == GameState.Checkmate
+                        IsCheck = GameState == Models.Chess.Enums.GameState.Check,
+                        IsCheckmate = GameState == Models.Chess.Enums.GameState.Checkmate
                     };
 
                     await _databaseService.CreateMoveAsync(move);
 
-                    // Если игра завершена, обновляем запись в БД
-                    if (GameState != Models.Chess.Enums.GameState.InProgress &&
-                        GameState != Models.Chess.Enums.GameState.Check)
+                    // Проверяем, завершена ли игра
+                    if (GameState == Models.Chess.Enums.GameState.Checkmate ||
+                        GameState == Models.Chess.Enums.GameState.Stalemate)
                     {
-                        _currentGame.EndTime = DateTime.Now;
-                        _currentGame.Result = GameState switch
-                        {
-                            Models.Chess.Enums.GameState.Checkmate =>
-                                CurrentPlayer == Models.Chess.Enums.Color.White ? "Победа черных" : "Победа белых",
-                            Models.Chess.Enums.GameState.Stalemate => "Ничья",
-                            Models.Chess.Enums.GameState.Draw => "Ничья",
-                            _ => _currentGame.Result
-                        };
-
-                        await _databaseService.SaveChangesAsync();
+                        await CompleteGameAsync();
                     }
                 }
             }
@@ -132,9 +128,65 @@ namespace SmartChess.Services
             return moveSuccess;
         }
 
+        private async Task CompleteGameAsync()
+        {
+            if (_currentGame == null || _isGameOver) return;
+
+            _isGameOver = true;
+            _currentGame.EndTime = DateTime.Now;
+
+            // Определяем результат игры
+            if (GameState == Models.Chess.Enums.GameState.Checkmate)
+            {
+                // Кто поставил мат? Тот, кто только что сходил (противоположный CurrentPlayer)
+                Color winner = CurrentPlayer == Models.Chess.Enums.Color.White ?
+                              Models.Chess.Enums.Color.Black :
+                              Models.Chess.Enums.Color.White;
+
+                _gameResult = winner == Models.Chess.Enums.Color.White ?
+                             "Победа белых" : "Победа черных";
+
+                _currentGame.Result = _gameResult;
+                System.Diagnostics.Trace.WriteLine($"=== GAME COMPLETED: {_gameResult} ===");
+            }
+            else if (GameState == Models.Chess.Enums.GameState.Stalemate)
+            {
+                _gameResult = "Ничья";
+                _currentGame.Result = _gameResult;
+                System.Diagnostics.Trace.WriteLine("=== GAME COMPLETED: Draw (stalemate) ===");
+            }
+
+            // Сохраняем игру в БД
+            await _databaseService.SaveChangesAsync();
+
+            // Вызываем событие завершения игры
+            OnGameCompleted?.Invoke(_gameResult);
+        }
+
         public async Task<Models.Chess.Enums.GameState> GetGameStateAsync()
         {
             return await _chessEngine.GetGameStateAsync();
+        }
+
+        public Game? GetCurrentGame() => _currentGame;
+
+        // Метод для добровольной сдачи
+        public async Task<bool> ResignGameAsync(Color resigningPlayer)
+        {
+            if (_currentGame == null || _isGameOver) return false;
+
+            _isGameOver = true;
+            _currentGame.EndTime = DateTime.Now;
+
+            _gameResult = resigningPlayer == Models.Chess.Enums.Color.White ?
+                         "Победа черных (сдача)" : "Победа белых (сдача)";
+
+            _currentGame.Result = _gameResult;
+
+            await _databaseService.SaveChangesAsync();
+
+            OnGameCompleted?.Invoke(_gameResult);
+            return true;
         }
     }
 }

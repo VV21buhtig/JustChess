@@ -6,10 +6,13 @@
              xmlns:components="clr-namespace:SmartChess.Views.Components"
              xmlns:converters="clr-namespace:SmartChess.Resources.Converters"
              mc:Ignorable="d"
-             d:DesignHeight="480" d:DesignWidth="480">
+             d:DesignHeight="600" d:DesignWidth="600">
 
     <UserControl.Resources>
         <converters:StringToImageSourceConverter x:Key="StringToImageConverter"/>
+        <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
+        <converters:BoolToVisibilityInvertedConverter x:Key="BoolToVisibilityInvertedConverter"/>
+
         <Style x:Key="NotationLabelStyle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="FontWeight" Value="Bold"/>
@@ -20,12 +23,45 @@
     </UserControl.Resources>
 
     <Grid Margin="10">
-        
-        <!-- Основной Grid с 10 строками и 10 столбцами: края — подписи, центр — доска -->
-        <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <!-- Панель статуса -->
+            <RowDefinition Height="*"/>
+            <!-- Основная доска с подписями -->
+        </Grid.RowDefinitions>
+
+        <!-- Панель статуса -->
+        <Border Grid.Row="0" Background="#F5F5F5" CornerRadius="5" Padding="10" Margin="0,0,0,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Column="0" Text="{Binding StatusMessage}" 
+                           FontSize="14" FontWeight="SemiBold" Foreground="#333"
+                           VerticalAlignment="Center"/>
+
+                <Button Grid.Column="1" Content="Сдаться" 
+                        Command="{Binding ResignCommand}"
+                        Padding="15,8" Background="#F44336" 
+                        Foreground="White" FontWeight="SemiBold"
+                        BorderThickness="0" Cursor="Hand"
+                        Margin="5,0" ToolTip="Сдаться и завершить игру">
+                    <Button.Resources>
+                        <Style TargetType="Border">
+                            <Setter Property="CornerRadius" Value="5"/>
+                        </Style>
+                    </Button.Resources>
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- Доска с подписями (10×10 сетка) -->
+        <Grid Grid.Row="1">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
-                <!-- Буквы сверху -->
+                <!-- a b c d e f g h -->
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="*"/>
@@ -35,11 +71,11 @@
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
-                <!-- Буквы снизу -->
+                <!-- a b c d e f g h -->
             </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
-                <!-- Цифры слева -->
+                <!-- 8..1 слева -->
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="*"/>
@@ -49,10 +85,10 @@
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
-                <!-- Цифры справа -->
+                <!-- 8..1 справа -->
             </Grid.ColumnDefinitions>
 
-            <!-- Верхние буквы: a b c d e f g h -->
+            <!-- Верхние буквы -->
             <TextBlock Grid.Row="0" Grid.Column="1" Text="a" Style="{StaticResource NotationLabelStyle}"/>
             <TextBlock Grid.Row="0" Grid.Column="2" Text="b" Style="{StaticResource NotationLabelStyle}"/>
             <TextBlock Grid.Row="0" Grid.Column="3" Text="c" Style="{StaticResource NotationLabelStyle}"/>
@@ -72,7 +108,7 @@
             <TextBlock Grid.Row="9" Grid.Column="7" Text="g" Style="{StaticResource NotationLabelStyle}"/>
             <TextBlock Grid.Row="9" Grid.Column="8" Text="h" Style="{StaticResource NotationLabelStyle}"/>
 
-            <!-- Левые цифры: 8 7 6 5 4 3 2 1 -->
+            <!-- Левые цифры -->
             <TextBlock Grid.Row="1" Grid.Column="0" Text="8" Style="{StaticResource NotationLabelStyle}"/>
             <TextBlock Grid.Row="2" Grid.Column="0" Text="7" Style="{StaticResource NotationLabelStyle}"/>
             <TextBlock Grid.Row="3" Grid.Column="0" Text="6" Style="{StaticResource NotationLabelStyle}"/>
@@ -110,6 +146,48 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+        </Grid>
+
+        <!-- Панель завершения игры -->
+        <Grid Grid.Row="0" Grid.RowSpan="2"
+              Visibility="{Binding ShowGameOverPanel, Converter={StaticResource BoolToVisibilityConverter}}"
+              Background="#80000000"
+              Panel.ZIndex="100">
+            <Border Background="White" CornerRadius="10" 
+                    Width="400" Height="300"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    BorderBrush="#4CAF50" BorderThickness="2">
+                <Grid Margin="20">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0" Text="🏆" FontSize="36" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                    <TextBlock Grid.Row="1" Text="Игра завершена!" FontSize="24" FontWeight="Bold" 
+                               Foreground="#4CAF50" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                    <TextBlock Grid.Row="2" Text="{Binding GameOverMessage}" FontSize="20" FontWeight="SemiBold"
+                               Foreground="#333" HorizontalAlignment="Center" TextAlignment="Center" Margin="0,0,0,20"/>
+                    <Button Grid.Row="3" Content="Продолжить" 
+                            Command="{Binding ContinueCommand}"
+                            HorizontalAlignment="Center"
+                            Padding="40,12" Background="#4CAF50" Foreground="White" FontSize="16" FontWeight="Bold"
+                            BorderThickness="0" Cursor="Hand">
+                        <Button.Resources>
+                            <Style TargetType="Border">
+                                <Setter Property="CornerRadius" Value="5"/>
+                                <Style.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter Property="Background" Value="#45A049"/>
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Resources>
+                    </Button>
+                </Grid>
+            </Border>
         </Grid>
     </Grid>
 </UserControl>

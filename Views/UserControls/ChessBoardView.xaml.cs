@@ -1,5 +1,5 @@
-﻿using System.Windows.Controls;
-using SmartChess.ViewModels;
+﻿// FILE 62: ChessBoardView.xaml.cs - ПОЛНЫЙ КОД
+using System.Windows.Controls;
 
 namespace SmartChess.Views.UserControls
 {
@@ -8,8 +8,6 @@ namespace SmartChess.Views.UserControls
         public ChessBoardView()
         {
             InitializeComponent();
-            // Предположим, что GameViewModel передаётся как DataContext извне (например, из MainWindow)
-            // DataContext = new GameViewModel(); // Не рекомендуется создавать VM внутри View
         }
     }
 }

@@ -199,5 +199,87 @@ namespace SmartChess.Models.Chess
             this[rookTo] = rook;
             rook.MoveTo(rookTo);
         }
+
+        // FILE 15: Board.cs - добавьте эти методы
+
+        public bool IsGameOver(out string result, Color currentPlayer)
+        {
+            result = "В процессе";
+
+            if (IsCheckmate(currentPlayer))
+            {
+                result = currentPlayer == Color.White ? "Победа черных" : "Победа белых";
+                return true;
+            }
+            else if (IsStalemate(currentPlayer))
+            {
+                result = "Ничья";
+                return true;
+            }
+            else if (IsDraw())
+            {
+                result = "Ничья";
+                return true;
+            }
+
+            return false;
+        }
+
+        private bool IsDraw()
+        {
+            // Проверка на недостаточность материала
+            int whitePieceCount = 0;
+            int blackPieceCount = 0;
+
+            for (int x = 0; x < 8; x++)
+            {
+                for (int y = 0; y < 8; y++)
+                {
+                    var piece = this[x, y];
+                    if (piece != null)
+                    {
+                        if (piece.Color == Color.White)
+                        {
+                            whitePieceCount++;
+                            // Если есть хотя бы ладья, ферзь или пешка - материал достаточен
+                            if (piece.Type == PieceType.Rook || piece.Type == PieceType.Queen || piece.Type == PieceType.Pawn)
+                                return false;
+                        }
+                        else
+                        {
+                            blackPieceCount++;
+                            if (piece.Type == PieceType.Rook || piece.Type == PieceType.Queen || piece.Type == PieceType.Pawn)
+                                return false;
+                        }
+                    }
+                }
+            }
+
+            // Если у обеих сторон только короли или король + слон/конь - это ничья
+            if ((whitePieceCount == 1 && blackPieceCount == 1) ||
+                (whitePieceCount <= 2 && blackPieceCount <= 2))
+            {
+                return true;
+            }
+
+            return false;
+        }
+
+        // Метод для получения позиции короля
+        public Position? GetKingPosition(Color color)
+        {
+            for (int x = 0; x < 8; x++)
+            {
+                for (int y = 0; y < 8; y++)
+                {
+                    var piece = this[x, y];
+                    if (piece is King king && king.Color == color)
+                    {
+                        return new Position(x, y);
+                    }
+                }
+            }
+            return null;
+        }
     }
 }

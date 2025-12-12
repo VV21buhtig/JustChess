@@ -1,4 +1,5 @@
-﻿using SmartChess.Models.Chess;
+﻿// FILE 37: ChessEngine.cs - ПОЛНЫЙ КОД
+using SmartChess.Models.Chess;
 using SmartChess.Models.Chess.Enums;
 using SmartChess.Models.Chess.Pieces;
 using System;
@@ -55,48 +56,53 @@ namespace SmartChess.Services
             var capturedPiece = CurrentBoard[to];
             CurrentBoard[to] = piece;
             CurrentBoard[from] = null;
-            piece.MoveTo(to, true); // isRealMove = true
+            piece.MoveTo(to, true);
 
-            // !!! ИСПРАВЛЕНО: ПРОВЕРЯЕМ ШАХ ПОСЛЕ ХОДА (но НЕ меняем CurrentPlayer здесь) !!!
-            bool inCheck = CurrentBoard.IsInCheck(CurrentPlayer);
+            // Проверяем, не ставит ли ход своего короля под шах
+            bool inCheck = CurrentBoard.IsInCheck(piece.Color);
             if (inCheck)
             {
-                System.Diagnostics.Trace.WriteLine("=== ERROR: Move puts king in check ===");
+                System.Diagnostics.Trace.WriteLine("=== ERROR: Move puts own king in check ===");
                 CurrentBoard[from] = piece;
                 CurrentBoard[to] = capturedPiece;
                 piece.MoveTo(from);
                 return false;
             }
 
-            // !!! ИСПРАВЛЕНО: ТЕПЕРЬ МЕНЯЕМ ИГРОКА !!!
+            // Меняем игрока
+            Color playerWhoJustMoved = CurrentPlayer;
             CurrentPlayer = CurrentPlayer == Color.White ? Color.Black : Color.White;
-            System.Diagnostics.Trace.WriteLine($"=== MOVE SUCCESS! New player: {CurrentPlayer} ===");
+            System.Diagnostics.Trace.WriteLine($"=== MOVE SUCCESS! Previous player: {playerWhoJustMoved}, New player: {CurrentPlayer} ===");
 
             // Обновление состояния игры
             UpdateGameState();
 
             return true;
         }
+
         private void UpdateGameState()
         {
-            // Проверяем шах, мат и пат для ТЕКУЩЕГО игрока (того, кто должен ходить)
             if (CurrentBoard.IsCheckmate(CurrentPlayer))
             {
                 GameState = GameState.Checkmate;
+                System.Diagnostics.Trace.WriteLine($"=== CHECKMATE! Winner: {(CurrentPlayer == Color.White ? "Black" : "White")} ===");
             }
             else if (CurrentBoard.IsStalemate(CurrentPlayer))
             {
                 GameState = GameState.Stalemate;
+                System.Diagnostics.Trace.WriteLine("=== STALEMATE! Draw ===");
             }
             else if (CurrentBoard.IsInCheck(CurrentPlayer))
             {
                 GameState = GameState.Check;
+                System.Diagnostics.Trace.WriteLine($"=== CHECK! {CurrentPlayer} king in check ===");
             }
             else
             {
                 GameState = GameState.InProgress;
             }
         }
+
         private async Task<bool> PerformCastlingAsync(Position kingFrom, Position kingTo)
         {
             System.Diagnostics.Trace.WriteLine($"=== PERFORMING CASTLING: {kingFrom} -> {kingTo} ===");
@@ -126,9 +132,10 @@ namespace SmartChess.Services
             // Выполняем рокировку
             CurrentBoard.PerformCastling(kingFrom, kingTo, rookFrom, rookTo);
 
-            // !!! ИСПРАВЛЕНО: МЕНЯЕМ ИГРОКА ПОСЛЕ РОКИРОВКИ !!!
+            // Меняем игрока
+            Color playerWhoJustMoved = CurrentPlayer;
             CurrentPlayer = CurrentPlayer == Color.White ? Color.Black : Color.White;
-            System.Diagnostics.Trace.WriteLine($"=== CASTLING SUCCESS! New player: {CurrentPlayer} ===");
+            System.Diagnostics.Trace.WriteLine($"=== CASTLING SUCCESS! Previous player: {playerWhoJustMoved}, New player: {CurrentPlayer} ===");
 
             // Обновление состояния игры
             UpdateGameState();
@@ -152,15 +159,12 @@ namespace SmartChess.Services
                 // Для рокировки проверяем особые условия
                 if (piece.Type == PieceType.King && Math.Abs(position.X - move.X) == 2)
                 {
-                    // Рокировка - проверяем, не находится ли король под шахом
                     if (!CurrentBoard.IsInCheck(CurrentPlayer))
                     {
-                        // Дополнительная проверка для рокировки
                         int kingRow = piece.Color == Color.White ? 0 : 7;
 
                         if (move.X == 6) // Короткая рокировка
                         {
-                            // Проверяем, что клетки между королем и ладьей пусты
                             if (CurrentBoard[5, kingRow] == null && CurrentBoard[6, kingRow] == null)
                             {
                                 filteredMoves.Add(move);
@@ -168,7 +172,6 @@ namespace SmartChess.Services
                         }
                         else if (move.X == 2) // Длинная рокировка
                         {
-                            // Проверяем, что клетки между королем и ладьей пусты
                             if (CurrentBoard[1, kingRow] == null &&
                                 CurrentBoard[2, kingRow] == null &&
                                 CurrentBoard[3, kingRow] == null)
@@ -180,7 +183,6 @@ namespace SmartChess.Services
                 }
                 else
                 {
-                    // Обычные ходы
                     var capturedPiece = CurrentBoard[move];
                     CurrentBoard[move] = piece;
                     CurrentBoard[piece.Position] = null;

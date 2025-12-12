@@ -1,4 +1,5 @@
-﻿using SmartChess.Commands;
+﻿// FILE 49: GameViewModel.cs - ПОЛНЫЙ КОД
+using SmartChess.Commands;
 using SmartChess.Models.Chess;
 using SmartChess.Models.Chess.Enums;
 using SmartChess.Models.Chess.Pieces;
@@ -24,19 +25,19 @@ namespace SmartChess.ViewModels
         private Pawn? _pawnToPromote;
         private Window? _promotionWindow;
 
+        private bool _showGameOverPanel = false;
+        private string _gameOverMessage = "";
+        private RelayCommand? _continueCommand;
+        private RelayCommand? _resignCommand;
+
         public ObservableCollection<ChessSquareViewModel> BoardSquares { get; } = new ObservableCollection<ChessSquareViewModel>();
         public RelayCommand<Position> SelectPieceCommand { get; }
         public RelayCommand<Position> MovePieceCommand { get; }
-
-        // УБИРАЕМ команды навигации из GameViewModel
-        // public RelayCommand NavigateToHistoryCommand { get; }
-        // public RelayCommand NavigateToProfileCommand { get; }
 
         // События для навигации
         public event Action? NavigateToHistoryRequested;
         public event Action? NavigateToProfileRequested;
 
-        // ИЗМЕНЯЕМ конструктор - убираем MainViewModel
         public GameViewModel(GameSessionService gameSessionService)
         {
             _gameSessionService = gameSessionService;
@@ -44,15 +45,88 @@ namespace SmartChess.ViewModels
             SelectPieceCommand = new RelayCommand<Position>(SelectPiece);
             MovePieceCommand = new RelayCommand<Position>(async (position) => await MovePiece(position));
 
-            // Убираем зависимости от MainViewModel
-            // NavigateToHistoryCommand = new RelayCommand(() => _mainViewModel.NavigateToHistoryCommand.Execute(null));
-            // NavigateToProfileCommand = new RelayCommand(() => _mainViewModel.NavigateToProfileCommand.Execute(null));
+            // Подписываемся на событие завершения игры
+            _gameSessionService.OnGameCompleted += OnGameCompleted;
 
             _gameSessionService.InitializeGame();
             _currentBoard = _gameSessionService.CurrentBoard;
             InitializeBoard();
         }
 
+        // Свойства
+        public Board CurrentBoard
+        {
+            get => _currentBoard;
+            set
+            {
+                _currentBoard = value;
+                OnPropertyChanged(nameof(CurrentBoard));
+            }
+        }
+
+        public Models.Chess.Enums.Color CurrentPlayer
+        {
+            get => _currentPlayer;
+            set
+            {
+                _currentPlayer = value;
+                OnPropertyChanged(nameof(CurrentPlayer));
+                UpdateStatusMessage();
+            }
+        }
+
+        public Models.Chess.Enums.GameState GameState
+        {
+            get => _gameState;
+            set
+            {
+                _gameState = value;
+                OnPropertyChanged(nameof(GameState));
+                UpdateStatusMessage();
+            }
+        }
+
+        public string StatusMessage
+        {
+            get => _statusMessage;
+            set
+            {
+                _statusMessage = value;
+                OnPropertyChanged(nameof(StatusMessage));
+            }
+        }
+
+        public bool ShowGameOverPanel
+        {
+            get => _showGameOverPanel;
+            set
+            {
+                _showGameOverPanel = value;
+                OnPropertyChanged();
+            }
+        }
+
+        public string GameOverMessage
+        {
+            get => _gameOverMessage;
+            set
+            {
+                _gameOverMessage = value;
+                OnPropertyChanged();
+            }
+        }
+
+        public RelayCommand ContinueCommand
+        {
+            get => _continueCommand ??= new RelayCommand(ContinueAfterGameOver);
+        }
+
+        public RelayCommand ResignCommand
+        {
+            get => _resignCommand ??= new RelayCommand(async () => await ResignGameAsync());
+        }
+
+        // Инициализация доски
         private void InitializeBoard()
         {
             System.Diagnostics.Trace.WriteLine($"=== INIT BOARD - Squares count: {BoardSquares.Count} ===");
@@ -77,37 +151,6 @@ namespace SmartChess.ViewModels
 
             OnPropertyChanged(nameof(BoardSquares));
             System.Diagnostics.Trace.WriteLine($"=== BOARD UPDATED - New squares: {BoardSquares.Count} ===");
-        }
-
-        public Board CurrentBoard
-        {
-            get => _currentBoard;
-            set
-            {
-                _currentBoard = value;
-                OnPropertyChanged(nameof(CurrentBoard));
-            }
-        }
-
-        public Models.Chess.Enums.Color CurrentPlayer
-        {
-            get => _currentPlayer;
-            set
-            {
-                _currentPlayer = value;
-                OnPropertyChanged(nameof(CurrentPlayer));
-            }
-        }
-
-        public Models.Chess.Enums.GameState GameState
-        {
-            get => _gameState;
-            set
-            {
-                _gameState = value;
-                OnPropertyChanged(nameof(GameState));
-                UpdateStatusMessage();
-            }
         }
 
         private void SelectPiece(Position position)
@@ -186,16 +229,6 @@ namespace SmartChess.ViewModels
             return (position.X + position.Y) % 2 == 0 ? Brushes.White : Brushes.LightGray;
         }
 
-        public string StatusMessage
-        {
-            get => _statusMessage;
-            set
-            {
-                _statusMessage = value;
-                OnPropertyChanged(nameof(StatusMessage));
-            }
-        }
-
         private async Task MovePiece(Position targetPosition)
         {
             if (_selectedPosition == null) return;
@@ -244,6 +277,7 @@ namespace SmartChess.ViewModels
                 CurrentPlayer = _gameSessionService.CurrentPlayer;
                 GameState = _gameSessionService.GameState;
                 InitializeBoard();
+                UpdateStatusMessage();
             }
 
             return success;
@@ -253,7 +287,6 @@ namespace SmartChess.ViewModels
         {
             System.Diagnostics.Trace.WriteLine($"=== SHOWING PROMOTION WINDOW at {position} for {color} ===");
 
-            // Создаем окно
             var window = new Window
             {
                 Title = "Превращение пешки",
@@ -267,7 +300,6 @@ namespace SmartChess.ViewModels
                 ShowInTaskbar = false
             };
 
-            // Создаем компонент выбора фигуры
             var promotionControl = new Views.Components.PromotionPopup();
             string suffix = color == Models.Chess.Enums.Color.White ? "_W.png" : "_B.png";
 
@@ -276,7 +308,6 @@ namespace SmartChess.ViewModels
             promotionControl.BishopImage = $"/Resources/Images/Bishop{suffix}";
             promotionControl.KnightImage = $"/Resources/Images/Knight{suffix}";
 
-            // Подписываемся на выбор фигуры
             promotionControl.PieceSelected += async (pieceType) =>
             {
                 System.Diagnostics.Trace.WriteLine($"=== PROMOTION SELECTED: {pieceType} ===");
@@ -309,7 +340,6 @@ namespace SmartChess.ViewModels
 
             System.Diagnostics.Trace.WriteLine($"=== COMPLETING PROMOTION TO {pieceType} ===");
 
-            // Заменяем пешку на выбранную фигуру
             ChessPiece newPiece = pieceType switch
             {
                 PieceType.Queen => new Queen(_pawnToPromote.Color, _pendingPromotionPosition.Value),
@@ -319,14 +349,7 @@ namespace SmartChess.ViewModels
                 _ => new Queen(_pawnToPromote.Color, _pendingPromotionPosition.Value)
             };
 
-            // Обновляем доску
             _currentBoard[_pendingPromotionPosition.Value] = newPiece;
-
-            // Обновляем состояние игры
-            GameState = _currentBoard.IsCheckmate(CurrentPlayer) ? Models.Chess.Enums.GameState.Checkmate :
-                        _currentBoard.IsStalemate(CurrentPlayer) ? Models.Chess.Enums.GameState.Stalemate :
-                        _currentBoard.IsInCheck(CurrentPlayer) ? Models.Chess.Enums.GameState.Check :
-                        Models.Chess.Enums.GameState.InProgress;
 
             // Обновляем View
             InitializeBoard();
@@ -334,7 +357,6 @@ namespace SmartChess.ViewModels
 
             System.Diagnostics.Trace.WriteLine("=== PROMOTION COMPLETED SUCCESSFULLY ===");
 
-            // Очищаем
             _pendingPromotionPosition = null;
             _pawnToPromote = null;
             _promotionWindow = null;
@@ -342,6 +364,12 @@ namespace SmartChess.ViewModels
 
         private void UpdateStatusMessage()
         {
+            if (_gameSessionService.IsGameOver)
+            {
+                StatusMessage = $"Игра завершена! {_gameSessionService.GameResult}";
+                return;
+            }
+
             switch (GameState)
             {
                 case Models.Chess.Enums.GameState.Check:
@@ -359,6 +387,53 @@ namespace SmartChess.ViewModels
                 default:
                     StatusMessage = $"Ход {_currentPlayer} игрока.";
                     break;
+            }
+        }
+
+        // Метод обработки завершения игры
+        private void OnGameCompleted(string result)
+        {
+            GameOverMessage = result;
+            ShowGameOverPanel = true;
+            StatusMessage = $"Игра завершена! {result}";
+        }
+
+        // Метод для кнопки "Продолжить"
+        private void ContinueAfterGameOver()
+        {
+            ShowGameOverPanel = false;
+            GameOverMessage = "";
+
+            // Навигация к истории игр
+            NavigateToHistoryRequested?.Invoke();
+        }
+
+        // Метод для сдачи
+        private async Task ResignGameAsync()
+        {
+            var messageBoxResult = MessageBox.Show("Вы уверены, что хотите сдаться?", "Сдача",
+                                                  MessageBoxButton.YesNo, MessageBoxImage.Question);
+
+            if (messageBoxResult == MessageBoxResult.Yes)
+            {
+                // Текущий игрок сдается
+                bool success = await _gameSessionService.ResignGameAsync(_currentPlayer);
+
+                if (success)
+                {
+                    GameOverMessage = _gameSessionService.GameResult;
+                    ShowGameOverPanel = true;
+                    StatusMessage = $"Игра завершена! {_gameSessionService.GameResult}";
+                }
+            }
+        }
+
+        // Очистка ресурсов
+        ~GameViewModel()
+        {
+            if (_gameSessionService != null)
+            {
+                _gameSessionService.OnGameCompleted -= OnGameCompleted;
             }
         }
 
